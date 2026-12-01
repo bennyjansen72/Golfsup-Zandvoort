@@ -478,7 +478,9 @@ details.more .scroll { padding: 0 8px 8px 0; }
     // Eerst de klaargezette voorspelling (1 bestand). Te oud of niet bereikbaar: zelf alles ophalen en rekenen.
     return Promise.all([getJSON(FC_URL + "?t=" + Date.now(), true).catch(function () { return null; }), rwsP.catch(function () { return null; })]).then(function (x) {
       var F = x[0], rws = x[1];
-      if (F && F.v === 1 && F.KL && Date.now() - F.made < FC_MAX_AGE) {
+      // Alleen gebruiken als er ook echt een Claude-voorspelling voor de komende uren in zit (1 dec: een run zonder windvoorspelling gaf een leeg bestand).
+      var fcOk = F && F.v === 1 && F.KL && Object.keys(F.KL).some(function (k) { return Number(k) >= Date.now() / 36e5; });
+      if (fcOk && Date.now() - F.made < FC_MAX_AGE) {
         D = E.unpack(F, rws);
         D.fetched = Date.now();
         $("refresh").disabled = false;

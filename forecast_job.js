@@ -42,6 +42,8 @@ async function main() {
     try { R[k] = await getJSON(E.URLS[k]); } catch (e) { console.log("Niet gelukt:", k, e.message); R[k] = null; }
   }
   if (!R.ec && !R.gf) { console.log("Geen golfvoorspelling, forecast.json niet bijgewerkt."); return; }
+  // Zonder windvoorspelling kan Claude niets uitrekenen: het vorige forecast.json laten staan (1 dec: lege voorspelling).
+  if (!R.wind) { console.log("Geen windvoorspelling, forecast.json niet bijgewerkt."); return; }
   const d = E.build(R);
   const issued = E.nowU();
 
@@ -53,6 +55,7 @@ async function main() {
   fs.writeFileSync(vPath, JSON.stringify(V));
 
   const F = E.pack(d, V);
+  if (!Object.keys(F.KL).some((k) => Number(k) >= issued)) { console.log("Geen Claude-uren vooruit, forecast.json niet bijgewerkt."); return; }
   fs.writeFileSync(path.join(outDir, "forecast.json"), JSON.stringify(F));
   console.log("forecast.json:", Object.keys(F.KL).length, "uren,", Math.round(JSON.stringify(F).length / 1024), "kB");
 
