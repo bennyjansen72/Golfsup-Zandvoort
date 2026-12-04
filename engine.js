@@ -165,12 +165,17 @@
       if (e !== undefined) { er.ECMWF[0] += Math.abs(a - e); er.ECMWF[1] += a - e; er.ECMWF[2]++; }
       if (g !== undefined) { er.GFS[0] += Math.abs(a - g); er.GFS[1] += a - g; er.GFS[2]++; }
       if (e === undefined || g === undefined) return;
+      // 4 dec: appels met appels. De factor wordt toegepast op de golven richting strand (shore), dus ook zo
+      // afgeleid: deel richting strand van de boei (x √F, zoals in de nowcast) gedeeld door het deel richting strand
+      // van de modellen. Vroeger: boei totaal / modellen totaal, en dat dan toegepast op het (kleinere) deel richting strand.
+      var se = shore(d, "ECMWF", u), sg = shore(d, "GFS", u); if (!se || !sg) return;
       var m = (e + g) / 2, k = m < 1 ? "lo" : "hi";
-      c[k][0] += a; c[k][1] += m; c[k][2]++;
+      c[k][0] += a * Math.sqrt(shoreFrac(d.M.ECMWF.dir[u])); c[k][1] += (se.h + sg.h) / 2; c[k][2]++;
     });
     ["lo", "hi"].forEach(function (k) {
       var x = c[k]; d.cal["n" + k] = x[2];
-      if (x[2] && x[1] > 0) { var raw = x[0] / x[1]; d.cal["raw" + k] = raw; d.cal[k] = Math.min(1.6, Math.max(0.8, 1 + (raw - 1) * x[2] / (x[2] + 48))); }
+      // Afzwakken bij weinig uren: n/(n+12) (was n/(n+48), waardoor ruim de helft van de gemeten correctie wegviel).
+      if (x[2] && x[1] > 0) { var raw = x[0] / x[1]; d.cal["raw" + k] = raw; d.cal[k] = Math.min(1.8, Math.max(0.8, 1 + (raw - 1) * x[2] / (x[2] + 12))); }
     });
     d.cal.err = er;
   }
@@ -299,36 +304,47 @@
     var f = hi === lo ? 0 : (lead - lo) / (hi - lo);
     return { n: Math.min(a.n, b.n), mae: a.mae + (b.mae - a.mae) * f, bias: a.bias + (b.bias - a.bias) * f };
   }
-  // Correctie per vooruittermijn: de gemiddelde afwijking, afgezwakt bij weinig metingen en hoogstens 10 cm.
+  // Correctie per vooruittermijn: de gemiddelde afwijking, afgezwakt bij weinig metingen (n/(n+40)),
+  // hoogstens 25 cm en hoogstens 40% van de voorspelde golf (4 dec; was hoogstens 10 cm en n/(n+150)).
   function applyLeadBias(d, V, issued) {
     if (!V) return;
     Object.keys(d.KL).forEach(function (k) {
       var u = Number(k), lead = u - issued; if (lead < 1) return;
       var st = leadStat(V, lead); if (!st) return;
-      var corr = Math.max(-0.1, Math.min(0.1, st.bias * st.n / (st.n + 150)));
-      var K = d.KL[k]; K.lb = corr; K.h = Math.max(0, K.h - corr); K.e = energy(K.h, K.p);
+      var K = d.KL[k], cap = Math.min(0.25, 0.4 * K.h);
+      var corr = Math.max(-cap, Math.min(cap, st.bias * st.n / (st.n + 40)));
+      K.lb = corr; K.h = Math.max(0, K.h - corr); K.e = energy(K.h, K.p);
     });
   }
   // Nieuwe voorspelling vastleggen en oude voorspellingen afrekenen tegen de meting bij Munitiestort 2.
+  // Versie 3 (4 dec): de meting telt alleen voor het deel richting strand (Hm0 x √F met de ECMWF-richting, net als
+  // in de nowcast), zodat Claude niet "te laag" lijkt alleen omdat de boei ook golven meet die van de kust af lopen.
+  // Uren met golven van de kust af worden apart bijgehouden (V.off): daar meet de boei vaak flink wat terwijl Claude
+  // weinig geeft; of dat terecht is, moet blijken uit de notities van sessies (dag/notities.json).
   function verifyStep(d, V, issued) {
-    // Versie 2 (26 nov): alleen golven richting strand; oudere statistiek is niet vergelijkbaar en begint opnieuw.
-    if (!V || V.ver !== 2) V = { ver: 2 };
-    V.pend = V.pend || {}; V.sum = V.sum || {}; V.mod = V.mod || {};
+    if (!V || V.ver !== 3) V = { ver: 3 };
+    V.pend = V.pend || {}; V.sum = V.sum || {}; V.mod = V.mod || {}; V.off = V.off || {};
     var iu = Math.floor(issued);
     if (!V.last || V.last < iu) {
       V.last = iu;
       LEADS.forEach(function (Lx) {
-        var u = iu + Lx, k = d.KL[u]; if (!k || !k.sea) return;   // alleen uren met golven uit zee zijn met de boei te vergelijken
+        var u = iu + Lx, k = d.KL[u]; if (!k) return;
         var ce = cell(d, "ECMWF", u), cg = cell(d, "GFS", u);
-        (V.pend[u] = V.pend[u] || []).push([Lx, +(k.h).toFixed(3), ce ? +ce.v.toFixed(3) : null, cg ? +cg.v.toFixed(3) : null]);
+        (V.pend[u] = V.pend[u] || []).push([Lx, +(k.h).toFixed(3), ce ? +ce.v.toFixed(3) : null, cg ? +cg.v.toFixed(3) : null, +(k.Fe).toFixed(3), k.sea ? 0 : 1]);
       });
     }
     var ms = d.meas.ms2 || {};
     Object.keys(V.pend).forEach(function (k) {
       var u = Number(k);
       if (ms[u] !== undefined) {
-        var a = ms[u] / 100;
+        var a0 = ms[u] / 100;
         V.pend[k].forEach(function (r) {
+          if (r[5]) {   // golven van de kust af: Claude naast de volle boeiwaarde
+            var o = V.off[r[0]] = V.off[r[0]] || { n: 0, m: 0, c: 0 };
+            o.n++; o.m += a0; o.c += r[1];
+            return;
+          }
+          var a = a0 * Math.sqrt(r[4]);
           var s = V.sum[r[0]] = V.sum[r[0]] || { n: 0, a: 0, b: 0 };
           s.n++; s.a += Math.abs(r[1] - a); s.b += r[1] - a;
           [["ECMWF", r[2]], ["GFS", r[3]]].forEach(function (x) {
@@ -343,6 +359,7 @@
     // Oude uren laten langzaam uitdoven (halveringstijd ongeveer 30 dagen), zodat de statistiek meegroeit met het seizoen.
     var dec = Math.pow(0.5, 1 / (30 * 24 * 4));
     [V.sum, V.mod.ECMWF || {}, V.mod.GFS || {}].forEach(function (o) { Object.keys(o).forEach(function (Lx) { var s = o[Lx]; s.n *= dec; s.a *= dec; s.b *= dec; }); });
+    Object.keys(V.off).forEach(function (Lx) { var o = V.off[Lx]; o.n *= dec; o.m *= dec; o.c *= dec; });
     return V;
   }
 
@@ -370,10 +387,13 @@
       var o = stats[Lx] = { n: Math.round(s.n), mae: +s.mae.toFixed(3), bias: +s.bias.toFixed(3) };
       [["ec", "ECMWF"], ["gf", "GFS"]].forEach(function (m) { var t = V.mod[m[1]] && V.mod[m[1]][Lx]; if (t && t.n >= 20) o[m[0]] = +(t.a / t.n).toFixed(3); });
     } }); }
-    return { v: 1, made: Date.now(), end: d.end, M: M, KL: KL, sun: d.sun, tides: d.tides, cur: { v: only(d.cur.v, from, 2), dir: only(d.cur.dir, from, 0) }, now: d.now, cal: d.cal, stats: stats };
+    var off = null;
+    if (V && V.off) { var on = 0, om = 0, oc = 0; [1, 3, 6, 12, 24].forEach(function (Lx) { var o = V.off[Lx]; if (o) { on += o.n; om += o.m; oc += o.c; } });
+      if (on >= 10) off = { n: Math.round(on), m: +(om / on).toFixed(2), c: +(oc / on).toFixed(2) }; }
+    return { v: 1, made: Date.now(), end: d.end, M: M, KL: KL, off: off, sun: d.sun, tides: d.tides, cur: { v: only(d.cur.v, from, 2), dir: only(d.cur.dir, from, 0) }, now: d.now, cal: d.cal, stats: stats };
   }
   function unpack(F, rws) {
-    var d = { M: F.M, KL: F.KL, sun: F.sun || {}, tides: F.tides || [], cur: F.cur || { v: {}, dir: {} }, now: F.now, cal: F.cal, stats: F.stats, rws: rws, made: F.made, packed: true };
+    var d = { M: F.M, KL: F.KL, sun: F.sun || {}, tides: F.tides || [], cur: F.cur || { v: {}, dir: {} }, now: F.now, cal: F.cal, stats: F.stats, off: F.off, rws: rws, made: F.made, packed: true };
     measFrom(rws, d);
     return d;
   }
