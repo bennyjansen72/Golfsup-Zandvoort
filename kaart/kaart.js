@@ -300,7 +300,7 @@
     var k = Math.round(tf), u = hourU(k), h, title, note, v = {};
     if (sel.spot) {
       var s = sel.spot; v = spotAt(s, k); title = s.name;
-      note = s.sea ? "Boei/platform op zee." : "Op zee voor de kust (dichtstbijzijnde ECMWF-zeepunt, ~10–20 km uit de kust). Aan het strand is de golf meestal lager.";
+      note = s.sea ? "ECMWF bij dit platform op zee." : "ECMWF op zee voor de kust (dichtstbijzijnde zeepunt van het model)." + (s.main ? " Claude is de voorspelling van de app voor het strand van Zandvoort." : "");
     } else {
       var lat = sel.ll.lat, lon = sel.ll.lng, uu = sample(D.u, lat, lon, k), vv = sample(D.v, lat, lon, k);
       v.wh = sample(D.wh, lat, lon, k); v.wp = sample(D.wp, lat, lon, k); v.wd = dirSample(lat, lon, k);
