@@ -300,7 +300,11 @@ def main(rws_path, path, arch_path, force=False):
         reason = f"nieuwe fit beter op {len(better)} van de 9 termijnen"
         out["c"] = {str(L): new[L] for L in LEADS}
     else:
-        reason = "; ".join(problems) if problems else (f"nieuwe fit niet beter (beter op {len(better)} van 9 termijnen)" if test else "geen toets mogelijk")
+        short = [p for p in problems if "complete uren" in p]
+        if short:
+            reason = f"nog te weinig metingen verzameld: {nmin} complete uren, minimaal {MIN_N} nodig; wordt aangevuld"
+        else:
+            reason = "; ".join(problems) if problems else (f"nieuwe fit niet beter (beter op {len(better)} van 9 termijnen)" if test else "geen toets mogelijk")
         out["c"] = {str(L): cur[L] for L in LEADS}
 
     out.update({
