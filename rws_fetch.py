@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 URL = "https://ddapi20-waterwebservices.rijkswaterstaat.nl/ONLINEWAARNEMINGENSERVICES/OphalenWaarnemingen"
 HOURS = 192  # 8 dagen
+LOCS = {}    # locatiecode -> [lat, lon], uit het antwoord van Rijkswaterstaat (voor de kaart)
 
 # sleutel, locatie, grootheid, eenheid, compartiment
 SERIES = [
@@ -94,6 +95,10 @@ def fetch(loc, grootheid, eenheid, comp, begin, end, procestype=None):
                 j = json.loads(r.read().decode())
             out = []
             for w in j.get("WaarnemingenLijst") or []:
+                if loc not in LOCS:
+                    ll = latlon(w.get("Locatie") or {})
+                    if ll:
+                        LOCS[loc] = ll
                 for m in w.get("MetingenLijst") or []:
                     v = (m.get("Meetwaarde") or {}).get("Waarde_Numeriek")
                     if v is None or v >= 9000:
@@ -104,6 +109,41 @@ def fetch(loc, grootheid, eenheid, comp, begin, end, procestype=None):
         except Exception as e:  # netwerk of serverfout: even wachten en opnieuw
             print(f"  fout {loc} {grootheid} poging {attempt + 1}: {e}", file=sys.stderr)
             time.sleep(5)
+    return None
+
+
+def utm31_to_latlon(x, y):
+    """ETRS89 / UTM zone 31N (EPSG:25831) naar breedte en lengte in graden."""
+    a, f, k0 = 6378137.0, 1 / 298.257222101, 0.9996
+    e2 = f * (2 - f); ep2 = e2 / (1 - e2)
+    x -= 500000.0
+    m = y / k0
+    mu = m / (a * (1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256))
+    e1 = (1 - math.sqrt(1 - e2)) / (1 + math.sqrt(1 - e2))
+    p = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * math.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * math.sin(4 * mu) + (151 * e1 ** 3 / 96) * math.sin(6 * mu)
+    c1 = ep2 * math.cos(p) ** 2; t1 = math.tan(p) ** 2
+    n1 = a / math.sqrt(1 - e2 * math.sin(p) ** 2); r1 = a * (1 - e2) / (1 - e2 * math.sin(p) ** 2) ** 1.5
+    d = x / (n1 * k0)
+    lat = p - (n1 * math.tan(p) / r1) * (d ** 2 / 2 - (5 + 3 * t1 + 10 * c1 - 4 * c1 ** 2 - 9 * ep2) * d ** 4 / 24 + (61 + 90 * t1 + 298 * c1 + 45 * t1 ** 2 - 252 * ep2 - 3 * c1 ** 2) * d ** 6 / 720)
+    lon = (d - (1 + 2 * t1 + c1) * d ** 3 / 6 + (5 - 2 * c1 + 28 * t1 - 3 * c1 ** 2 + 8 * ep2 + 24 * t1 ** 2) * d ** 5 / 120) / math.cos(p)
+    return math.degrees(lat), 3 + math.degrees(lon)
+
+
+def latlon(L):
+    """Coördinaten uit een Locatie van Rijkswaterstaat (graden of UTM 31N); None als het niet lukt of niet in de Noordzee ligt."""
+    try:
+        if L.get("Lat") is not None and L.get("Lon") is not None:
+            la, lo = float(L["Lat"]), float(L["Lon"])
+        else:
+            x, y = float(L["X"]), float(L["Y"])
+            if abs(x) > 1000:
+                la, lo = utm31_to_latlon(x, y)
+            else:
+                la, lo = max(x, y), min(x, y)   # in Nederland is de breedte altijd groter dan de lengte
+        if 50 < la < 57 and 0 < lo < 9:
+            return [round(la, 4), round(lo, 4)]
+    except Exception:
+        pass
     return None
 
 
@@ -258,6 +298,11 @@ def main(path):
         if not out[k] and old and old.get(k) and now.timestamp() - old[k]["t"] < 3 * 3600:
             out[k] = old[k]
             print(f"{k}: vorige meting aangehouden", file=sys.stderr)
+
+    # Coördinaten van de meetpunten (voor de kaart); oude houden als ze nu niet meekwamen.
+    loc = dict((old or {}).get("loc") or {})
+    loc.update(LOCS)
+    out["loc"] = loc
 
     if ok == 0 and not tides:
         print("Niets opgehaald; oud bestand blijft staan.", file=sys.stderr)

@@ -218,7 +218,7 @@
     $("tlabel").textContent = fmtT(u, { weekday: "short", day: "numeric", month: "short" }) + " " + fmtT(u, { hour: "2-digit", minute: "2-digit" });
     var d = Math.floor((u * 1000 - Date.now()) / 36e5) + 1;
     $("tsub").textContent = d === 0 ? "nu" : d > 0 ? "over " + d + " uur" : d + " uur geleden";
-    updateSpots(); renderInfo();
+    updateSpots(); updateBuoys(); renderInfo();
   }
   function nowIndex() { return Math.max(0, Math.min(D.n - 1, Math.floor((Date.now() / 1000 - D.t0) / 3600))); }
   function buildDays() {
@@ -275,7 +275,7 @@
     if (!D) return;
     var z = map.getZoom();
     spotMarkers.forEach(function (m) {
-      var s = m.spot, show = z >= (LVL[s.id] || 9);
+      var s = m.spot, show = z >= (LVL[s.id] || 9) && !(s.sea && showBuoys && R);
       if (!show) { if (map.hasLayer(m)) map.removeLayer(m); return; }
       if (!map.hasLayer(m)) m.addTo(map);
       var v = spotAt(s, tf), el = m.getElement(); if (!el) return;
@@ -285,6 +285,96 @@
       if (s.main) m.setZIndexOffset(1000);
     });
   }
+
+  // ---------- Boeien (metingen Rijkswaterstaat uit rws.json) ----------
+  // Coördinaten komen uit rws.json (loc, door rws_fetch.py uit het antwoord van RWS); anders deze benaderingen.
+  var BUOYS = [
+    { k: "ms2", code: "ijmuiden.munitiestort.2", name: "Munitiestort 2", short: "MS2", ll: [52.55, 4.06], tm: "ms2_tm02", tm10: "ms2_tm10", fp: "ms2_fp", main: true },
+    { k: "hkn", code: "hollandsekust.noord.alpha", name: "Hollandse Kust Noord", short: "HKN", ll: [52.71, 4.25] },
+    { k: "hkw", code: "hollandsekust.west.alpha", name: "Hollandse Kust West", short: "HKW", ll: [52.84, 3.73], tm: "hkw_tm02", tm10: "hkw_tm10" },
+    { k: "k13a", code: "k13a.1", name: "K13a", short: "K13a", ll: [53.22, 3.22], dir: "k13a_dir" },
+    { k: "k14", code: "k14", name: "K14", short: "K14", ll: [53.27, 3.63], tm: "k14_tm02", tm10: "k14_tm10", fp: "k14_fp", dir: "k14_dir", ws: "k14_ws", wd: "k14_wd" },
+    { k: "j6", code: "j6", name: "J6", short: "J6", ll: [53.82, 2.95], tm: "j6_tm02", tm10: "j6_tm10" },
+    { k: "l9", code: "l9", name: "L9", short: "L9", ll: [53.61, 4.96], tm: "l9_tm02", tm10: "l9_tm10", fp: "l9_fp", dir: "l9_dir" },
+    { k: "eg", code: "eierlandsegat", name: "Eierlandse Gat", short: "EG", ll: [53.28, 4.66], tm: "eg_tm02", tm10: "eg_tm10", fp: "eg_fp", dir: "eg_dir" },
+    { k: "ep", code: "europlatform", name: "Europlatform", short: "EPL", ll: [52.00, 3.28], tm: "ep_tm02", tm10: "ep_tm10" },
+    { k: "ijm", code: "ijmuiden.havenhoofd.zuid", name: "Pier IJmuiden (wind)", short: "Pier", ll: [52.464, 4.555], ws: "ijm_ws", wd: "ijm_wd", windOnly: true }
+  ];
+  var R = null, buoyMarkers = [], showBuoys = true;
+  function rv(key, i) { var a = key && R && R.s[key]; return a && i >= 0 && i < a.length && a[i] != null ? a[i] : null; }
+  function fpPeriod(f) { return f == null || f <= 0 ? null : f > 1 ? 1000 / f : 1 / f; }   // Fp komt binnen als mHz
+  // Meting op uur u (unix s); voor uren na de laatste meting de laatste meting (latest = true).
+  function buoyAt(b, u) {
+    var main = b.windOnly ? b.ws : b.k, i = Math.round(u / 3600) - R.start, n = R.s[main] ? R.s[main].length : 0, latest = false;
+    if (i >= n || rv(main, i) == null) { if (Math.round(u / 3600) < R.start + n - 1 && i >= 0 && i < n) return null; latest = true; for (i = n - 1; i >= 0 && rv(main, i) == null; i--); }
+    if (i < 0) return null;
+    var h = rv(b.windOnly ? null : b.k, i);
+    return { i: i, u: (R.start + i) * 3600, latest: latest, h: h == null ? null : h / 100, tm: rv(b.tm, i), tm10: rv(b.tm10, i), tp: fpPeriod(rv(b.fp, i)), dir: rv(b.dir, i), ws: rv(b.ws, i), wd: rv(b.wd, i) };
+  }
+  function makeBuoys() {
+    buoyMarkers.forEach(function (m) { map.removeLayer(m); });
+    buoyMarkers = [];
+    if (!R || !R.s) return;
+    BUOYS.forEach(function (b) {
+      var ll = (R.loc && R.loc[b.code]) || b.ll;
+      if (!R.s[b.windOnly ? b.ws : b.k]) return;
+      var m = L.marker(ll, { icon: L.divIcon({ className: "buoy" + (b.main ? " main" : ""), html: "", iconSize: [0, 0] }), keyboard: false, zIndexOffset: 500 });
+      m.buoy = b; m.ll = ll;
+      m.on("click", function (e) { L.DomEvent.stopPropagation(e); select({ buoy: b, ll2: ll }); });
+      buoyMarkers.push(m);
+    });
+    updateBuoys();
+  }
+  function updateBuoys() {
+    if (!R || !D) return;
+    var u = hourU(tf), z = map.getZoom();
+    buoyMarkers.forEach(function (m) {
+      var b = m.buoy, show = showBuoys && (z >= 7 || b.main || !b.windOnly) && !(b.windOnly && z < 9);
+      if (!show) { if (map.hasLayer(m)) map.removeLayer(m); return; }
+      if (!map.hasLayer(m)) m.addTo(map);
+      var v = buoyAt(b, u), el = m.getElement(); if (!el) return;
+      // Uitgezoomd: minder belangrijke boeien alleen als ruitje (tik voor de meting), de rest zonder periode.
+      if (z < 8 && (b.k === "k13a" || b.k === "hkw" || b.k === "hkn")) { el.innerHTML = '<div class="pin"></div>'; return; }
+      if (z < 8 && v) v = { h: v.h, ws: b.windOnly ? v.ws : null, wd: v.wd, latest: v.latest };
+      var txt = !v ? "–" : b.windOnly ? (v.ws == null ? "–" : arrow(v.wd) + Math.round(v.ws) + " kn") :
+        '<span class="wv">' + (v.h == null ? "–" : nf(v.h, 1) + " m") + "</span>" + (v.tm != null ? "<span>" + Math.round(v.tm) + " s</span>" : "") + (v.ws != null ? '<span class="wn">' + arrow(v.wd) + Math.round(v.ws) + " kn</span>" : "");
+      el.innerHTML = '<div class="pin"></div><div class="pill' + (v && v.latest ? " old" : "") + '"><b>' + b.short + "</b>" + txt + "</div>";
+    });
+  }
+  function sparkSvg(b, uSel) {   // golfhoogte (of wind) gemeten, laatste 48 uur
+    var key = b.windOnly ? b.ws : b.k, a = R.s[key], n = a.length, from = Math.max(0, n - 48), pts = [], mx = 0, mn = 1e9;
+    for (var i = from; i < n; i++) if (a[i] != null) { var y = b.windOnly ? a[i] : a[i] / 100; pts.push([i, y]); mx = Math.max(mx, y); mn = Math.min(mn, y); }
+    if (pts.length < 3) return "";
+    var W2 = 300, H2 = 54, lo = Math.min(0, mn), hi = mx * 1.1 || 1;
+    var X = function (i) { return (i - from) / (n - 1 - from) * W2; }, Y = function (y) { return H2 - 4 - (y - lo) / (hi - lo) * (H2 - 10); };
+    var d = pts.map(function (p, j) { return (j ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1); }).join("");
+    var lim = b.windOnly ? "" : '<line x1="0" x2="' + W2 + '" y1="' + Y(0.8).toFixed(1) + '" y2="' + Y(0.8).toFixed(1) + '" stroke="#2fbf8f" stroke-dasharray="3 3" stroke-width="1"/>';
+    var iSel = Math.round(uSel / 3600) - R.start, mark = iSel >= from && iSel < n ? '<line x1="' + X(iSel).toFixed(1) + '" x2="' + X(iSel).toFixed(1) + '" y1="0" y2="' + H2 + '" stroke="#fff" stroke-opacity="0.5"/>' : "";
+    return '<svg class="spark" viewBox="0 0 ' + W2 + " " + H2 + '" preserveAspectRatio="none">' + lim + mark + '<path d="' + d + '" fill="none" stroke="#9FE7F5" stroke-width="2"/></svg>' +
+      '<div class="sparklbl"><span>48 uur geleden</span><span>' + (b.windOnly ? "wind, max " + Math.round(mx) + " kn" : "golfhoogte, max " + nf(mx, 1) + " m") + "</span><span>nu</span></div>";
+  }
+  function buoyInfo(b, ll) {
+    var k = Math.round(tf), u = hourU(k), v = buoyAt(b, u), h = '<button class="x" type="button" aria-label="Sluiten">×</button><h3>' + b.name + ' <small class="tag">meting</small></h3>';
+    if (!v) return h + '<div class="note">Geen meting op dit uur.</div>';
+    if (!b.windOnly) h += '<div class="row"><span>Golven</span><span>' + (v.h == null ? "–" : '<span class="big">' + nf(v.h, 2) + " m</span>") + (v.tm != null ? " · Tm02 " + nf(v.tm, 1) + " s" : "") + (v.tm10 != null ? " · Tm-1,0 " + nf(v.tm10, 1) + " s" : "") + "</span></div>";
+    if (v.tp != null || v.dir != null) h += '<div class="row"><span>Deining</span><span>' + (v.tp != null ? "piek " + nf(v.tp, 1) + " s" : "") + (v.tp != null && v.dir != null ? " · " : "") + (v.dir != null ? "uit " + comp(v.dir) + " (" + Math.round(v.dir) + "°)" : "") + "</span></div>";
+    if (v.ws != null) h += '<div class="row"><span>Wind</span><span><span class="big">' + Math.round(v.ws) + " kn</span> " + (v.wd != null ? arrow(v.wd, "#A9C4CF") + " uit " + comp(v.wd) : "") + "</span></div>";
+    if (!b.windOnly) {
+      var e = sample(D.wh, ll[0], ll[1], k);
+      if (e === e) h += '<div class="row"><span>ECMWF</span><span>' + nf(e, 1) + " m voorspeld voor " + fmtT(u, { weekday: "short", hour: "2-digit", minute: "2-digit" }) + "</span></div>";
+    }
+    h += sparkSvg(b, u);
+    h += '<div class="note">' + (v.latest ? "Laatste meting: " : "Gemeten ") + fmtT(v.u, { weekday: "long", day: "numeric", month: "long" }) + " " + fmtT(v.u, { hour: "2-digit", minute: "2-digit" }) + " (uurgemiddelde) · Rijkswaterstaat" + (b.k === "hkn" ? ". De windmeter van HKN staat er niet bij: die gaf de laatste tijd te lage waarden." : "") + "</div>";
+    return h;
+  }
+  var BuoyCtl = L.Control.extend({ options: { position: "topright" }, onAdd: function () {
+    var bt = L.DomUtil.create("button", "buoyctl on"); bt.type = "button"; bt.textContent = "Boeien";
+    L.DomEvent.disableClickPropagation(bt);
+    bt.onclick = function () { showBuoys = !showBuoys; bt.classList.toggle("on", showBuoys); updateBuoys(); updateSpots(); };
+    return bt;
+  } });
+  new BuoyCtl().addTo(map);
+  map.on("zoomend", updateBuoys);
 
   // ---------- Info bij tikken ----------
   map.on("click", function (e) { select({ ll: e.latlng }); });
@@ -298,6 +388,12 @@
     var el = $("info");
     if (!sel || !D) { el.hidden = true; return; }
     var k = Math.round(tf), u = hourU(k), h, title, note, v = {};
+    if (sel.buoy) {
+      if (!R) { el.hidden = true; return; }
+      el.innerHTML = buoyInfo(sel.buoy, sel.ll2); el.hidden = false;
+      el.querySelector(".x").onclick = function () { sel = null; el.hidden = true; };
+      return;
+    }
     if (sel.spot) {
       var s = sel.spot; v = spotAt(s, k); title = s.name;
       note = s.sea ? "ECMWF bij dit platform op zee." : "ECMWF op zee voor de kust (dichtstbijzijnde zeepunt van het model)." + (s.main ? " Claude is de voorspelling van de app voor het strand van Zandvoort." : "");
@@ -309,7 +405,7 @@
       note = v.wh !== v.wh || v.wh == null ? "Geen golfgegevens hier (land of te dicht bij de kust voor het golfmodel)." : "Tussen de rasterpunten van ECMWF in geschat (raster ~" + Math.round(D.g.d * 68) + " × " + Math.round(D.g.d * 111) + " km).";
       if (v.wh !== v.wh) v.wh = null;
     }
-    h = '<button class="x" type="button" aria-label="Sluiten">×</button><h3>' + title + "</h3>";
+    h = '<button class="x" type="button" aria-label="Sluiten">×</button><h3>' + title + ' <small class="tag fc">voorspelling</small></h3>';
     h += '<div class="row"><span>Golven</span><span>' + (v.wh == null ? "–" : '<span class="big">' + nf(v.wh, 1) + " m</span>" +
       (v.wp == null || v.wp !== v.wp ? "" : " · " + nf(v.wp, 1) + " s") + (v.wd == null || v.wd !== v.wd ? "" : " · uit " + comp(v.wd))) + "</span></div>";
     h += '<div class="row"><span>Wind</span><span>' + (v.ws == null ? "–" : '<span class="big">' + Math.round(v.ws) + " kn</span> " + arrow(v.wdir, "#A9C4CF") + " uit " + comp(v.wdir) +
@@ -339,9 +435,11 @@
     $("msg").hidden = true;
     $("src").textContent = "ECMWF · berekend " + fmtT(Math.round(P.made / 1000), { weekday: "short", hour: "2-digit", minute: "2-digit" }) + (fromApp ? "" : " (zelf opgehaald)");
     $("slider").max = D.n - 1; tf = nowIndex(); $("slider").value = tf;
-    buildDays(); legend(); layout(); makeSpots(); drawField(); seed(); updateTime(); startAnim();
+    buildDays(); legend(); layout(); makeSpots(); makeBuoys(); drawField(); seed(); updateTime(); startAnim();
   }
   getJSON("land.json").then(function (l) { land = l; landPath = null; if (D) drawField(); }).catch(function () {});
+  getJSON(RAW + "rws.json?t=" + Math.floor(Date.now() / 3e5)).catch(function () { return getJSON("../data/rws.json"); })
+    .then(function (r) { R = r; if (D) { makeBuoys(); updateSpots(); } }).catch(function () {});
   getJSON(RAW + "forecast.json").then(function (F) { KL = F && F.KL; renderInfo(); }).catch(function () {});
   getJSON(RAW + "map.json?t=" + Math.floor(Date.now() / 6e5))
     .then(function (P) { if (!P || !P.n || Date.now() - P.made > 12 * 36e5 || (Date.now() / 1000 - P.t0) / 3600 > P.n - 24) throw new Error("oud"); start(P, true); })

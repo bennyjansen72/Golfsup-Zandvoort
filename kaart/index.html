@@ -40,6 +40,24 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .spot .pill .wv { font-weight: 700; color: #9FE7F5; }
 .spot .pill .wn { display: inline-flex; align-items: center; gap: 2px; }
 .arr { display: inline-block; width: 12px; height: 12px; }
+.buoy { background: none; border: 0; }
+.buoy .pin { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; background: #F5C542; border: 2px solid #062033; transform: rotate(45deg); }
+.buoy .pill { position: absolute; right: 10px; top: -12px; display: flex; align-items: center; gap: 5px; white-space: nowrap; background: rgba(58, 44, 6, 0.9); color: #fff; border: 1px solid #F5C542; border-radius: 8px; padding: 2px 7px; font-size: 11.5px; line-height: 1.2; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.buoy .pill b { color: #F5C542; font-weight: 700; }
+.buoy .pill .wv { font-weight: 700; }
+.buoy .pill .wn { display: inline-flex; align-items: center; gap: 2px; }
+.buoy .pill.old { opacity: 0.75; }
+.buoyctl { font: inherit; font-weight: 700; font-size: 13px; border: 2px solid rgba(0,0,0,0.25); border-radius: 8px; padding: 7px 9px; cursor: pointer; background: #fff; color: #555; }
+.buoyctl.on { background: #F5C542; color: #062033; }
+.kinds { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.kinds span { display: inline-flex; align-items: center; gap: 5px; }
+.kinds i { display: inline-block; width: 9px; height: 9px; }
+.kinds .k-fc { border-radius: 50%; background: #fff; border: 2px solid #0E6B8C; }
+.kinds .k-ms { background: #F5C542; transform: rotate(45deg); }
+.info .tag.fc { background: #7FCBD8; }
+.info .tag { font-size: 11px; font-weight: 700; color: #062033; background: #F5C542; border-radius: 6px; padding: 1px 6px; vertical-align: middle; }
+.info .spark { display: block; width: 100%; height: 54px; margin-top: 6px; background: rgba(255,255,255,0.04); border-radius: 6px; }
+.info .sparklbl { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
 .tap { background: none; border: 0; }
 .tap div { width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #062033; }
 /* Uitleg van een plek */
@@ -96,6 +114,7 @@ body { display: flex; flex-direction: column; height: 100dvh; }
     <input type="range" id="slider" min="0" max="1" step="0.01" value="0" aria-label="Tijd">
     <div class="days" id="days"></div>
   </div>
+  <div class="kinds"><span><i class="k-fc"></i>plaats = voorspelling (ECMWF)</span><span><i class="k-ms"></i>boei = meting (Rijkswaterstaat)</span></div>
   <div class="legend"><span id="lunit">m</span><div class="lwrap"><div class="lbar" id="lbar"></div><div class="ticks" id="lticks"></div></div></div>
 </footer>
 <script src="leaflet/leaflet.js"></script>
