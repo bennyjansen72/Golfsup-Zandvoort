@@ -45,9 +45,11 @@
   map.createPane("veld").style.zIndex = 300;
   map.createPane("labels").style.zIndex = 450;
   map.getPane("labels").style.pointerEvents = "none";
-  var ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a> · <a href="https://open-meteo.com/">Open-Meteo</a> (ECMWF)';
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 11, attribution: ATTR }).addTo(map);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 11, pane: "labels" }).addTo(map);
+  // Ondergrond: Esri Dark Gray Canvas (gratis, zonder sleutel); plaatsnamen in een aparte laag boven de kleuren.
+  var ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
+  var ATTR = 'Kaart &copy; Esri, HERE, Garmin, &copy; OpenStreetMap · <a href="https://open-meteo.com/">Open-Meteo</a> (ECMWF)';
+  L.tileLayer(ESRI + "World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 11, attribution: ATTR }).addTo(map);
+  L.tileLayer(ESRI + "World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 11, pane: "labels" }).addTo(map);
 
   var pane = map.getPane("veld");
   var fc = document.createElement("canvas"), pc = document.createElement("canvas");

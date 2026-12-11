@@ -6,8 +6,8 @@
   else root.KGRID = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  // Raster: 51,0–55,0 °N en 1,5–7,0 °O, elke 0,25° (ongeveer 17 × 28 km).
-  var G = { lat0: 51.0, lon0: 1.5, d: 0.25, ny: 17, nx: 23 };
+  // Raster: 51,0–55,0 °N en 1,0–7,0 °O, elke 0,25° (ongeveer 17 × 28 km).
+  var G = { lat0: 51.0, lon0: 1.0, d: 0.25, ny: 17, nx: 25 };
   var HOURS = 120;   // 5 dagen vooruit
   var SPOTS = [
     { id: "zv", name: "Zandvoort", lat: 52.375, lon: 4.525, main: true },
