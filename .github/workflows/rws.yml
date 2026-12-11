@@ -20,7 +20,7 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20   # ruimte voor het wekelijks bijstellen van de boeivoorspelling
     steps:
       - uses: actions/checkout@v4
       - name: Vorige metingen ophalen

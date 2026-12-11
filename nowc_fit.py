@@ -8,7 +8,7 @@ Gebruik: python3 nowc_fit.py <rws.json> <nowc.json> <nowc_data.json> [--force]
 Elke run (elk kwartier/uur) worden de uurwaarden uit rws.json bijgeschreven in een eigen archief <nowc_data.json>
 (60 dagen, op de branch data), zonder extra verzoeken. Eens per week wordt daarop gefit. Ontbreken er stukken
 (bijvoorbeeld de eerste keer), dan worden die met een tijdslimiet bij Rijkswaterstaat aangevuld; lukt dat niet
-helemaal, dan volgt over 6 uur een nieuwe poging en groeit het archief vanzelf aan.
+helemaal, dan volgt over 3 uur een nieuwe poging en groeit het archief vanzelf aan.
 
 Wat het doet (zelfde opzet als de oude wekelijkse herfit in het claude.ai-artefact):
 - gebruikt 60 dagen uurgemiddelden van Rijkswaterstaat: Hm0 van Munitiestort 2, K14, J6 en L9, en de wind van
@@ -41,7 +41,7 @@ from rws_fetch import fetch  # noqa: E402
 
 DAYS = 60
 EVERY_DAYS = 7          # zo vaak opnieuw fitten
-RETRY_HOURS = 6         # na een mislukte poging zo lang wachten
+RETRY_HOURS = 3         # na een mislukte of onvolledige poging zo lang wachten
 MIN_N = 500             # minimaal aantal complete uren per termijn (ongeveer 3 weken)
 MIN_TEST = 150          # minimaal aantal toetsuren per termijn
 LAMBDA = 50.0           # sterkte van de trek naar de huidige coëfficiënten (in "uren")
@@ -306,7 +306,7 @@ def main(rws_path, path, arch_path, force=False):
     out.update({
         "v": 1,
         "made": now.strftime("%Y-%m-%dT%H:%MZ"),
-        # Alleen als de toets echt gedaan is telt dit als de wekelijkse beurt; anders over 6 uur opnieuw (archief groeit).
+        # Alleen als de toets echt gedaan is telt dit als de wekelijkse beurt; anders over 3 uur opnieuw (archief groeit).
         "made_ts": int(now.timestamp()) if len(test) == len(LEADS) else old.get("made_ts", 0),
         "days": DAYS,
         "n": nmin if nmin < 10 ** 9 else 0,
