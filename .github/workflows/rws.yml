@@ -20,7 +20,7 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 20   # ruimte voor het wekelijks bijstellen van de boeivoorspelling
+    timeout-minutes: 30   # ruimte voor het wekelijks bijstellen van de boeivoorspelling
     steps:
       - uses: actions/checkout@v4
       - name: Vorige metingen ophalen
@@ -49,7 +49,7 @@ jobs:
         run: mkdir -p /tmp/fc && node forecast_job.js /tmp/rws.json /tmp/fc
       - name: Wind- en golfkaart (hoogstens elke 5,5 uur nieuw)
         continue-on-error: true   # een fout hier mag de metingen niet tegenhouden
-        timeout-minutes: 7
+        timeout-minutes: 12
         run: mkdir -p /tmp/fc && node map_job.js /tmp/fc
       - name: Opslaan op de branch data
         env:

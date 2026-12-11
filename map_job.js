@@ -16,10 +16,10 @@ const MAX_AGE = 5.5 * 3600e3;
 async function getJSON(url, tries = 3) {
   for (let i = 1; ; i++) {
     try {
-      const r = await fetch(url, { headers: { "User-Agent": "golfsup-zandvoort (github actions)" } });
-      if (!r.ok) throw new Error(url.split("?")[0] + " gaf " + r.status);
+      const r = await fetch(url, { headers: { "User-Agent": "golfsup-zandvoort (github actions)" }, signal: AbortSignal.timeout(60000) });
+      if (!r.ok) throw new Error(url.split("?")[0] + " gaf " + r.status + " " + (await r.text()).slice(0, 200));
       return await r.json();
-    } catch (e) { if (i >= tries) throw e; await new Promise((ok) => setTimeout(ok, 15000 * i)); }
+    } catch (e) { console.log("  fout (poging " + i + "): " + e.message); if (i >= tries) throw e; await new Promise((ok) => setTimeout(ok, 15000 * i)); }
   }
 }
 

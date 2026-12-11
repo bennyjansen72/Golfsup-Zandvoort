@@ -44,7 +44,8 @@
     for (var i = 0; i < pts.length; i += 100) {
       var part = pts.slice(i, i + 100);
       var url = base + (extra || "") + "&latitude=" + part.map(function (x) { return x[0]; }).join(",") + "&longitude=" + part.map(function (x) { return x[1]; }).join(",");
-      var r = await getJSON(url);
+      var t1 = Date.now(), r = await getJSON(url);
+      if (typeof process !== "undefined" && process.stdout) console.log("  " + base.split("?")[0].split("/").pop() + " punten " + (i + 1) + "–" + (i + part.length) + ": " + ((Date.now() - t1) / 1000).toFixed(1) + " s");
       if (!Array.isArray(r)) r = [r];
       if (r.length !== part.length) throw new Error("onverwacht antwoord van Open-Meteo");
       out = out.concat(r);
