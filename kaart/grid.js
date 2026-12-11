@@ -25,14 +25,17 @@
   var W_URL = "https://api.open-meteo.com/v1/forecast?models=ecmwf_ifs025&wind_speed_unit=kn&timeformat=unixtime&forecast_days=6&hourly=wind_speed_10m,wind_direction_10m";
   var M_URL = "https://marine-api.open-meteo.com/v1/marine?models=ecmwf_wam&timeformat=unixtime&forecast_days=6&hourly=wave_height,wave_direction,wave_peak_period";
 
-  function points() {
-    var p = [];
-    for (var iy = 0; iy < G.ny; iy++) for (var ix = 0; ix < G.nx; ix++) p.push([+(G.lat0 + iy * G.d).toFixed(2), +(G.lon0 + ix * G.d).toFixed(2)]);
+  // step 2 = elk tweede rasterpunt (0,5°): lichter, voor als de kaartpagina zelf moet ophalen.
+  function grid(step) { step = step || 1; return { lat0: G.lat0, lon0: G.lon0, d: G.d * step, ny: Math.floor((G.ny - 1) / step) + 1, nx: Math.floor((G.nx - 1) / step) + 1 }; }
+  function points(g) {
+    g = g || G; var p = [];
+    for (var iy = 0; iy < g.ny; iy++) for (var ix = 0; ix < g.nx; ix++) p.push([+(g.lat0 + iy * g.d).toFixed(2), +(g.lon0 + ix * g.d).toFixed(2)]);
     return p;
   }
   function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
 
-  // Haalt een lijst punten op in stukken van 100 (Open-Meteo telt elk punt als een aanvraag: rustig aan).
+  // Haalt een lijst punten op in stukken van 100. Open-Meteo telt elk punt als een aanvraag en staat er hoogstens
+  // 600 per minuut toe, dus met een pauze tussen de stukken.
   async function fetchMany(getJSON, base, pts, extra, pause) {
     var out = [];
     for (var i = 0; i < pts.length; i += 100) {
@@ -93,8 +96,8 @@
   // Alles ophalen en compact verpakken. getJSON(url) moet de JSON teruggeven (of een fout gooien).
   async function build(getJSON, opt) {
     opt = opt || {};
-    var pause = opt.pause == null ? 8000 : opt.pause;
-    var pts = points();
+    var pause = opt.pause == null ? 12000 : opt.pause;
+    var g = grid(opt.step), pts = points(g);
     var W = await fetchMany(getJSON, W_URL, pts, "", pause);
     if (pause) await sleep(pause);
     var M = await fetchMany(getJSON, M_URL, pts, "", pause);
@@ -133,7 +136,7 @@
         ws: series(SW[i], "wind_speed_10m").slice(0, n).map(r1), wdir: series(SW[i], "wind_direction_10m", true).slice(0, n).map(r0), gu: series(SW[i], "wind_gusts_10m").slice(0, n).map(r1),
         wh: series(SM[i], "wave_height").slice(0, n).map(r2), wd: series(SM[i], "wave_direction", true).slice(0, n).map(r0), wp: series(SM[i], "wave_peak_period").slice(0, n).map(r1) };
     });
-    return { v: 1, made: Date.now(), t0: t0, n: n, g: G, src: "ECMWF IFS (wind) en ECMWF WAM (golven) via Open-Meteo",
+    return { v: 1, made: Date.now(), t0: t0, n: n, g: g, src: "ECMWF IFS (wind) en ECMWF WAM (golven) via Open-Meteo",
       u: b64(U), vv: b64(V), wh: b64(WH), wd: b64(WD), wp: b64(WP), spots: spots };
   }
 

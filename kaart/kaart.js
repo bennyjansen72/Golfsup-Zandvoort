@@ -306,7 +306,7 @@
       v.wh = sample(D.wh, lat, lon, k); v.wp = sample(D.wp, lat, lon, k); v.wd = dirSample(lat, lon, k);
       if (uu === uu) { v.ws = Math.sqrt(uu * uu + vv * vv); v.wdir = (Math.atan2(-uu, -vv) * 180 / Math.PI + 360) % 360; }
       title = nf(lat, 2) + "° N, " + nf(lon, 2) + "° O";
-      note = v.wh !== v.wh || v.wh == null ? "Geen golfgegevens hier (land of te dicht bij de kust voor het golfmodel)." : "Tussen de rasterpunten van ECMWF in geschat (raster ~17 × 28 km).";
+      note = v.wh !== v.wh || v.wh == null ? "Geen golfgegevens hier (land of te dicht bij de kust voor het golfmodel)." : "Tussen de rasterpunten van ECMWF in geschat (raster ~" + Math.round(D.g.d * 68) + " × " + Math.round(D.g.d * 111) + " km).";
       if (v.wh !== v.wh) v.wh = null;
     }
     h = '<button class="x" type="button" aria-label="Sluiten">×</button><h3>' + title + "</h3>";
@@ -347,7 +347,7 @@
     .then(function (P) { if (!P || !P.n || Date.now() - P.made > 12 * 36e5 || (Date.now() / 1000 - P.t0) / 3600 > P.n - 24) throw new Error("oud"); start(P, true); })
     .catch(function () {
       $("msg").textContent = "Kaart zelf ophalen bij Open-Meteo… (een paar seconden)";
-      KGRID.build(getJSON, { pause: 250 }).then(function (P) { start(P, false); })
+      KGRID.build(getJSON, { pause: 1500, step: 2 }).then(function (P) { start(P, false); })
         .catch(function (e) { $("msg").textContent = "De kaart kon niet geladen worden (" + e.message + "). Probeer het later opnieuw."; });
     });
 })();
