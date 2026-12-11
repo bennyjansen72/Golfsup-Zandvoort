@@ -9,6 +9,8 @@
   var SCALES = {
     waves: { unit: "m", max: 6, ticks: [0, 0.3, 0.8, 1.2, 2, 3, 4, 6],
       stops: [[0, "#24457a"], [0.4, "#2b6fae"], [0.65, "#2a9fb8"], [0.8, "#2fbf8f"], [1.1, "#7fd35a"], [1.5, "#e9d43e"], [2, "#f29a2e"], [3, "#dc4a3c"], [4.2, "#a8287f"], [6, "#e6a6e4"]] },
+    current: { unit: "kn", max: 3, ticks: [0, 0.2, 0.5, 1, 1.5, 2, 3],
+      stops: [[0, "#1d2b5e"], [0.2, "#26509a"], [0.5, "#2a8fc0"], [0.8, "#33bfae"], [1.1, "#8fd14f"], [1.5, "#e9d43e"], [2, "#f29a2e"], [3, "#dc4a3c"]] },
     wind: { unit: "kn", max: 50, ticks: [0, 5, 10, 15, 20, 30, 40, 50],
       stops: [[0, "#3c4f9e"], [5, "#3a86c0"], [10, "#3fb08e"], [15, "#87cc4f"], [20, "#e8cf3c"], [25, "#f2952c"], [30, "#d9453a"], [40, "#a6267f"], [50, "#e6a6e4"]] }
   };
@@ -16,6 +18,7 @@
 
   var D = null;          // uitgepakte kaartgegevens
   var WF = null;         // golfhoogte, aan de kust een rasterpunt doorgetrokken (voor de kleur)
+  var CUF = null, CVF = null;   // stroming u/v (kn, waarheen), aan de kust doorgetrokken
   var KL = null;         // Claude-voorspelling Zandvoort (forecast.json), per uur
   var layer = "waves", tf = 0, playing = false, lastT = 0, sel = null, tapMarker = null, spotMarkers = [];
   var land = null, landPath = null;
@@ -96,8 +99,8 @@
     return a + (b - a) * dt;
   }
   // Golfhoogte een rasterpunt de kust in doortrekken, zodat de kleur tot aan de kustlijn loopt (land wordt daarna weggeknipt).
-  function extendWaves() {
-    var g = D.g, N = g.nx * g.ny, out = new Float32Array(D.wh);
+  function extendWaves(arr) {
+    var g = D.g, N = g.nx * g.ny, out = new Float32Array(arr || D.wh);
     for (var pass = 0; pass < 2; pass++) {
       var src = new Float32Array(out);
       for (var k = 0; k < D.n; k++) for (var iy = 0; iy < g.ny; iy++) for (var ix = 0; ix < g.nx; ix++) {
@@ -121,7 +124,7 @@
     var fxs = new Float32Array(ow), fys = new Float32Array(oh);
     for (var x = 0; x < ow; x++) fxs[x] = (colLon[Math.min(W, x * SC + 1)] - g.lon0) / g.d;
     for (var y = 0; y < oh; y++) fys[y] = (rowLat[Math.min(H, y * SC + 1)] - g.lat0) / g.d;
-    var alpha = layer === "waves" ? 215 : 190;
+    var alpha = layer === "wind" ? 190 : 215;
     for (y = 0; y < oh; y++) {
       var fy = fys[y]; if (fy < 0 || fy > g.ny - 1) continue;
       var iy = Math.min(Math.floor(fy), g.ny - 2), dy = fy - iy;
@@ -129,6 +132,7 @@
         var fx = fxs[x]; if (fx < 0 || fx > g.nx - 1) continue;
         var ix = Math.min(Math.floor(fx), g.nx - 2), dx = fx - ix, b = iy * g.nx + ix, v;
         if (layer === "waves") v = lerpT(WF, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt);
+        else if (layer === "current") { var cu = lerpT(CUF, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt), cv = lerpT(CVF, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt); v = Math.sqrt(cu * cu + cv * cv); }
         else { var u = lerpT(D.u, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt), w = lerpT(D.v, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt); v = Math.sqrt(u * u + w * w); }
         if (v !== v) continue;
         var i = Math.min(511, Math.max(0, Math.round(Math.sqrt(Math.max(0, v) / S.max) * 511))) * 3, p = (y * ow + x) * 4;
@@ -143,7 +147,7 @@
     if (land) {
       fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!landPath) landPath = makeLandPath();
-      if (layer === "waves") { fctx.globalCompositeOperation = "destination-out"; fctx.fill(landPath, "evenodd"); fctx.globalCompositeOperation = "source-over"; }
+      if (layer !== "wind") { fctx.globalCompositeOperation = "destination-out"; fctx.fill(landPath, "evenodd"); fctx.globalCompositeOperation = "source-over"; }
       fctx.strokeStyle = "rgba(255,255,255,0.45)"; fctx.lineWidth = 1; fctx.stroke(landPath);
     }
   }
@@ -176,7 +180,8 @@
       var p = P[i];
       if (++p.a > 90 || p.x < 0 || p.y < 0 || p.x >= W || p.y >= H) { respawn(p); continue; }
       var lat = rowLat[p.y | 0], lon = colLon[p.x | 0];
-      var u = sample(D.u, lat, lon, tf), v = sample(D.v, lat, lon, tf);
+      var cur = layer === "current", u = sample(cur ? CUF : D.u, lat, lon, tf), v = sample(cur ? CVF : D.v, lat, lon, tf);
+      if (cur) { u *= 10; v *= 10; }   // stroming is veel trager dan wind: streepjes 10× zo snel laten lopen
       if (u !== u || v !== v) { respawn(p); continue; }
       var nx = p.x + u * SPD, ny = p.y - v * SPD;
       pctx.moveTo(p.x, p.y); pctx.lineTo(nx, ny);
@@ -252,7 +257,7 @@
     b.onclick = function () {
       layer = b.dataset.layer;
       Array.prototype.forEach.call(document.querySelectorAll(".seg button"), function (x) { x.classList.toggle("on", x === b); });
-      legend(); drawField();
+      legend(); drawField(); updateSpots(); renderInfo();
     };
   });
 
@@ -260,7 +265,15 @@
   function arrow(deg, color) {   // pijl in de richting waar de wind heen waait
     return '<svg class="arr" viewBox="0 0 12 12" style="transform:rotate(' + Math.round(deg + 180) + 'deg)"><path d="M6 1l4 9-4-2.4L2 10z" fill="' + (color || "#fff") + '"/></svg>';
   }
-  function spotAt(s, k) { k = Math.round(k); return { wh: s.wh[k], wp: s.wp[k], wd: s.wd[k], ws: s.ws[k], wdir: s.wdir[k], gu: s.gu[k] }; }
+  function spotAt(s, k) { k = Math.round(k); return { wh: s.wh[k], wp: s.wp[k], wd: s.wd[k], ws: s.ws[k], wdir: s.wdir[k], gu: s.gu[k], cs: s.cs ? s.cs[k] : null, cd: s.cd ? s.cd[k] : null }; }
+  // Stroming langs de kust (kust ≈ 20°): positief = noordwaarts (vloed).
+  function curTxt(cs, cd, coast) {
+    var t = nf(cs, 1) + " kn naar " + comp(cd);
+    if (!coast) return t;
+    var al = cs * Math.cos((cd - 20) * Math.PI / 180);
+    return t + " · " + (al > 0.1 ? "noordwaarts (vloed)" : al < -0.1 ? "zuidwaarts (eb)" : "bijna stil (kentering)");
+  }
+  function curArrow(deg) { return arrow(deg + 180, "#7FE7D8"); }   // pijl wijst waar het water heen stroomt
   function makeSpots() {
     spotMarkers.forEach(function (m) { map.removeLayer(m); });
     spotMarkers = D.spots.map(function (s) {
@@ -280,7 +293,7 @@
       if (!map.hasLayer(m)) m.addTo(map);
       var v = spotAt(s, tf), el = m.getElement(); if (!el) return;
       var wv = v.wh == null ? "–" : nf(v.wh, 1) + " m";
-      var wn = v.ws == null ? "–" : arrow(v.wdir) + Math.round(v.ws) + " kn";
+      var wn = layer === "current" && v.cs != null ? curArrow(v.cd) + nf(v.cs, 1) + " kn" : v.ws == null ? "–" : arrow(v.wdir) + Math.round(v.ws) + " kn";
       el.innerHTML = '<div class="pin"></div><div class="pill"><b>' + s.name + '</b><span class="wv">' + wv + '</span><span class="wn">' + wn + "</span></div>";
       if (s.main) m.setZIndexOffset(1000);
     });
@@ -401,6 +414,7 @@
       var lat = sel.ll.lat, lon = sel.ll.lng, uu = sample(D.u, lat, lon, k), vv = sample(D.v, lat, lon, k);
       v.wh = sample(D.wh, lat, lon, k); v.wp = sample(D.wp, lat, lon, k); v.wd = dirSample(lat, lon, k);
       if (uu === uu) { v.ws = Math.sqrt(uu * uu + vv * vv); v.wdir = (Math.atan2(-uu, -vv) * 180 / Math.PI + 360) % 360; }
+      if (D.cu) { var cu = sample(D.cu, lat, lon, k), cv = sample(D.cv, lat, lon, k); if (cu === cu) { v.cs = Math.sqrt(cu * cu + cv * cv); v.cd = (Math.atan2(cu, cv) * 180 / Math.PI + 360) % 360; } }
       title = nf(lat, 2) + "° N, " + nf(lon, 2) + "° O";
       note = v.wh !== v.wh || v.wh == null ? "Geen golfgegevens hier (land of te dicht bij de kust voor het golfmodel)." : "Tussen de rasterpunten van ECMWF in geschat (raster ~" + Math.round(D.g.d * 68) + " × " + Math.round(D.g.d * 111) + " km).";
       if (v.wh !== v.wh) v.wh = null;
@@ -410,6 +424,7 @@
       (v.wp == null || v.wp !== v.wp ? "" : " · " + nf(v.wp, 1) + " s") + (v.wd == null || v.wd !== v.wd ? "" : " · uit " + comp(v.wd))) + "</span></div>";
     h += '<div class="row"><span>Wind</span><span>' + (v.ws == null ? "–" : '<span class="big">' + Math.round(v.ws) + " kn</span> " + arrow(v.wdir, "#A9C4CF") + " uit " + comp(v.wdir) +
       (v.gu == null ? "" : " · stoten " + Math.round(v.gu) + " kn")) + "</span></div>";
+    if (v.cs != null && v.cs === v.cs) h += '<div class="row"><span>Stroming</span><span>' + curArrow(v.cd) + " " + curTxt(v.cs, v.cd, sel.spot && !sel.spot.sea) + "</span></div>";
     if (sel.spot && sel.spot.main && KL) {
       var c = KL[String(Math.round(u / 3600))];
       if (c) h += '<div class="row"><span>Claude</span><span><span class="claude">' + nf(c.h, 1) + " m</span> richting strand" + (c.p ? " · " + nf(c.p, 1) + " s" : "") + "</span></div>";
@@ -432,6 +447,8 @@
   function getJSON(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function start(P, fromApp) {
     D = KGRID.decode(P); WF = extendWaves();
+    if (D.cu) { CUF = extendWaves(D.cu); CVF = extendWaves(D.cv); }
+    else { var cb = document.querySelector('[data-layer="current"]'); if (cb) cb.hidden = true; }
     $("msg").hidden = true;
     $("src").textContent = "ECMWF · berekend " + fmtT(Math.round(P.made / 1000), { weekday: "short", hour: "2-digit", minute: "2-digit" }) + (fromApp ? "" : " (zelf opgehaald)");
     $("slider").max = D.n - 1; tf = nowIndex(); $("slider").value = tf;

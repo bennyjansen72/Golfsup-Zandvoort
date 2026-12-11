@@ -27,7 +27,7 @@ async function getJSON(url, tries = 3) {
   fs.mkdirSync(outDir, { recursive: true });
   try {
     const old = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (Date.now() - old.made < MAX_AGE) { console.log("map.json is nog vers (" + Math.round((Date.now() - old.made) / 6e4) + " min), niet opnieuw opgehaald."); return; }
+    if (old.v === K.VERSION && Date.now() - old.made < MAX_AGE) { console.log("map.json is nog vers (" + Math.round((Date.now() - old.made) / 6e4) + " min), niet opnieuw opgehaald."); return; }
   } catch (e) { /* nog geen kaart */ }
   try {
     const P = await K.build(getJSON);

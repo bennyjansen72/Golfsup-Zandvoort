@@ -49,7 +49,7 @@ jobs:
         run: mkdir -p /tmp/fc && node forecast_job.js /tmp/rws.json /tmp/fc
       - name: Wind- en golfkaart (hoogstens elke 5,5 uur nieuw)
         continue-on-error: true   # een fout hier mag de metingen niet tegenhouden
-        timeout-minutes: 5
+        timeout-minutes: 7
         run: mkdir -p /tmp/fc && node map_job.js /tmp/fc
       - name: Opslaan op de branch data
         env:

@@ -24,6 +24,9 @@
   ];
   var W_URL = "https://api.open-meteo.com/v1/forecast?models=ecmwf_ifs025&wind_speed_unit=kn&timeformat=unixtime&forecast_days=6&hourly=wind_speed_10m,wind_direction_10m";
   var M_URL = "https://marine-api.open-meteo.com/v1/marine?models=ecmwf_wam&timeformat=unixtime&forecast_days=6&hourly=wave_height,wave_direction,wave_peak_period";
+  // Stroming (getij + wind + golven): Météo-France SMOC (~8 km), richting = waarheen. Op land geen waarde (cell_selection=nearest).
+  var C_URL = "https://marine-api.open-meteo.com/v1/marine?timeformat=unixtime&forecast_days=6&wind_speed_unit=kn&hourly=ocean_current_velocity,ocean_current_direction";
+  var VERSION = 2;
 
   // step 2 = elk tweede rasterpunt (0,5°): lichter, voor als de kaartpagina zelf moet ophalen.
   function grid(step) { step = step || 1; return { lat0: G.lat0, lon0: G.lon0, d: G.d * step, ny: Math.floor((G.ny - 1) / step) + 1, nx: Math.floor((G.nx - 1) / step) + 1 }; }
@@ -81,13 +84,15 @@
     wh: function (x) { return x == null ? 255 : Math.max(0, Math.min(254, Math.round(x / 0.05))); },       // golfhoogte, 5 cm
     wd: function (x) { return x == null ? 255 : Math.round(((x % 360) + 360) % 360 / 2) % 180; },             // golfrichting, 2°
     wp: function (x) { return x == null ? 255 : Math.max(0, Math.min(254, Math.round(x * 10))); },            // piekperiode, 0,1 s
-    uv: function (x) { return x == null ? 255 : Math.max(0, Math.min(254, Math.round(x * 2) + 127)); }        // wind u/v, 0,5 kn
+    uv: function (x) { return x == null ? 255 : Math.max(0, Math.min(254, Math.round(x * 2) + 127)); },       // wind u/v, 0,5 kn
+    cur: function (x) { return x == null ? 255 : Math.max(0, Math.min(254, Math.round(x * 40) + 127)); }      // stroming u/v, 0,025 kn
   };
   var DEC = {
     wh: function (b) { return b === 255 ? NaN : b * 0.05; },
     wd: function (b) { return b === 255 ? NaN : b * 2; },
     wp: function (b) { return b === 255 ? NaN : b / 10; },
-    uv: function (b) { return b === 255 ? NaN : (b - 127) / 2; }
+    uv: function (b) { return b === 255 ? NaN : (b - 127) / 2; },
+    cur: function (b) { return b === 255 ? NaN : (b - 127) / 40; }
   };
   function r1(x) { return x == null ? null : Math.round(x * 10) / 10; }
   function r2(x) { return x == null ? null : Math.round(x * 100) / 100; }
@@ -104,6 +109,13 @@
     var sp = SPOTS.map(function (s) { return [s.lat, s.lon]; });
     var SW = await fetchMany(getJSON, W_URL.replace("hourly=", "hourly=wind_gusts_10m,"), sp, "&cell_selection=sea", 0);
     var SM = await fetchMany(getJSON, M_URL, sp, "&cell_selection=sea", 0);
+    // Stroming is een extra: lukt het niet, dan de kaart zonder stroming.
+    var C = null, SC = null;
+    try {
+      if (pause) await sleep(pause);
+      C = await fetchMany(getJSON, C_URL, pts, "&cell_selection=nearest", pause);
+      SC = await fetchMany(getJSON, C_URL, sp, "&cell_selection=sea", 0);
+    } catch (e) { C = SC = null; if (typeof console !== "undefined") console.log("Stroming niet gelukt:", e.message); }
 
     var now = Math.floor(Date.now() / 3600000) * 3600;
     var times = W[0].hourly.time, i0 = times.indexOf(now);
@@ -120,7 +132,7 @@
     var n = HOURS, ws0 = series(W[0], "wind_speed_10m");
     while (n > 0 && ws0[n - 1] == null) n--;
     var N = pts.length, L = n * N;
-    var U = new Uint8Array(L), V = new Uint8Array(L), WH = new Uint8Array(L), WD = new Uint8Array(L), WP = new Uint8Array(L);
+    var U = new Uint8Array(L), V = new Uint8Array(L), WH = new Uint8Array(L), WD = new Uint8Array(L), WP = new Uint8Array(L), CU = new Uint8Array(L), CV = new Uint8Array(L);
     for (var p = 0; p < N; p++) {
       var ws = series(W[p], "wind_speed_10m"), wd = series(W[p], "wind_direction_10m", true);
       var h = series(M[p], "wave_height"), d = series(M[p], "wave_direction", true), per = series(M[p], "wave_peak_period");
@@ -130,22 +142,32 @@
         U[o] = ENC.uv(u); V[o] = ENC.uv(v);
         WH[o] = ENC.wh(h[k]); WD[o] = ENC.wd(h[k] == null ? null : d[k]); WP[o] = ENC.wp(h[k] == null ? null : per[k]);
       }
+      if (C) {
+        var cs = series(C[p], "ocean_current_velocity"), cd = series(C[p], "ocean_current_direction", true);
+        for (k = 0; k < n; k++) {
+          o = k * N + p; var cu = null, cv = null;
+          if (cs[k] != null && cd[k] != null) { var r = cd[k] * Math.PI / 180; cu = cs[k] * Math.sin(r); cv = cs[k] * Math.cos(r); }
+          CU[o] = ENC.cur(cu); CV[o] = ENC.cur(cv);
+        }
+      }
     }
     var spots = SPOTS.map(function (s, i) {
       return { id: s.id, name: s.name, lat: s.lat, lon: s.lon, main: s.main || undefined, sea: s.sea || undefined,
         ws: series(SW[i], "wind_speed_10m").slice(0, n).map(r1), wdir: series(SW[i], "wind_direction_10m", true).slice(0, n).map(r0), gu: series(SW[i], "wind_gusts_10m").slice(0, n).map(r1),
-        wh: series(SM[i], "wave_height").slice(0, n).map(r2), wd: series(SM[i], "wave_direction", true).slice(0, n).map(r0), wp: series(SM[i], "wave_peak_period").slice(0, n).map(r1) };
+        wh: series(SM[i], "wave_height").slice(0, n).map(r2), wd: series(SM[i], "wave_direction", true).slice(0, n).map(r0), wp: series(SM[i], "wave_peak_period").slice(0, n).map(r1),
+        cs: SC ? series(SC[i], "ocean_current_velocity").slice(0, n).map(r2) : undefined, cd: SC ? series(SC[i], "ocean_current_direction", true).slice(0, n).map(r0) : undefined };
     });
-    return { v: 1, made: Date.now(), t0: t0, n: n, g: g, src: "ECMWF IFS (wind) en ECMWF WAM (golven) via Open-Meteo",
-      u: b64(U), vv: b64(V), wh: b64(WH), wd: b64(WD), wp: b64(WP), spots: spots };
+    return { v: VERSION, made: Date.now(), t0: t0, n: n, g: g, src: "ECMWF IFS (wind), ECMWF WAM (golven) en Météo-France SMOC (stroming) via Open-Meteo",
+      u: b64(U), vv: b64(V), wh: b64(WH), wd: b64(WD), wp: b64(WP), cu: C ? b64(CU) : undefined, cv: C ? b64(CV) : undefined, spots: spots };
   }
 
   // Uitpakken naar Float32Arrays (NaN = geen gegevens).
   function decode(P) {
     function f(s, dec) { var u = unb64(s), a = new Float32Array(u.length); for (var i = 0; i < u.length; i++) a[i] = dec(u[i]); return a; }
     return { t0: P.t0, n: P.n, g: P.g, made: P.made, src: P.src, spots: P.spots,
-      u: f(P.u, DEC.uv), v: f(P.vv, DEC.uv), wh: f(P.wh, DEC.wh), wd: f(P.wd, DEC.wd), wp: f(P.wp, DEC.wp) };
+      u: f(P.u, DEC.uv), v: f(P.vv, DEC.uv), wh: f(P.wh, DEC.wh), wd: f(P.wd, DEC.wd), wp: f(P.wp, DEC.wp),
+      cu: P.cu ? f(P.cu, DEC.cur) : null, cv: P.cv ? f(P.cv, DEC.cur) : null };
   }
 
-  return { G: G, SPOTS: SPOTS, HOURS: HOURS, build: build, decode: decode, points: points };
+  return { G: G, SPOTS: SPOTS, HOURS: HOURS, VERSION: VERSION, build: build, decode: decode, points: points };
 });
