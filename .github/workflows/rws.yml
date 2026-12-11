@@ -29,7 +29,7 @@ jobs:
             git show FETCH_HEAD:rws.json > /tmp/rws.json
             mkdir -p /tmp/dag && (git archive FETCH_HEAD dag 2>/dev/null | tar -x -C /tmp) || true   # archief alertdagen
             mkdir -p /tmp/fc
-            for f in verif.json meldingen.json nowc.json nowc_data.json; do git show FETCH_HEAD:$f > /tmp/fc/$f 2>/dev/null || rm -f /tmp/fc/$f; done   # bijgehouden voorspellingen en gemelde alerts
+            for f in verif.json meldingen.json nowc.json nowc_data.json map.json; do git show FETCH_HEAD:$f > /tmp/fc/$f 2>/dev/null || rm -f /tmp/fc/$f; done   # bijgehouden voorspellingen en gemelde alerts
           elif [ -s data/rws.json ]; then
             cp data/rws.json /tmp/rws.json   # eerste keer: oude kopie uit main
           fi
@@ -47,6 +47,10 @@ jobs:
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: mkdir -p /tmp/fc && node forecast_job.js /tmp/rws.json /tmp/fc
+      - name: Wind- en golfkaart (hoogstens elke 5,5 uur nieuw)
+        continue-on-error: true   # een fout hier mag de metingen niet tegenhouden
+        timeout-minutes: 5
+        run: mkdir -p /tmp/fc && node map_job.js /tmp/fc
       - name: Opslaan op de branch data
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -54,13 +58,13 @@ jobs:
           [ -s /tmp/rws.json ] || { echo "Geen metingen"; exit 0; }
           mkdir /tmp/out && cp /tmp/rws.json /tmp/out/rws.json
           [ -d /tmp/dag ] && cp -r /tmp/dag /tmp/out/dag || true
-          for f in forecast.json verif.json meldingen.json nowc.json nowc_data.json; do [ -s /tmp/fc/$f ] && cp /tmp/fc/$f /tmp/out/$f || true; done
+          for f in forecast.json verif.json meldingen.json nowc.json nowc_data.json map.json; do [ -s /tmp/fc/$f ] && cp /tmp/fc/$f /tmp/out/$f || true; done
           cd /tmp/out
           git init -q -b data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add rws.json
           [ -d dag ] && git add dag || true
-          for f in forecast.json verif.json meldingen.json nowc.json nowc_data.json; do [ -f $f ] && git add $f; done; true
+          for f in forecast.json verif.json meldingen.json nowc.json nowc_data.json map.json; do [ -f $f ] && git add $f; done; true
           git commit -q -m "Metingen Rijkswaterstaat"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data

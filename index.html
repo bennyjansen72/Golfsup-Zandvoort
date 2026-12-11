@@ -177,6 +177,7 @@ thead th.flash { color: #FFE27A; background: rgba(14, 107, 140, 0.85); border-ra
 @keyframes campulse { 50% { box-shadow: 0 0 0 8px rgba(229, 72, 77, 0.05); } }
 @media (prefers-reduced-motion: reduce) { .cam-dot { animation: none; } }
 .cam-txt { flex: 1; min-width: 0; }
+.map-dot { background: #2fbf8f; box-shadow: 0 0 0 4px rgba(47, 191, 143, 0.25); animation: none; }
 .cam-txt b { display: block; font-size: 16px; }
 .cam-txt em { display: block; font-style: normal; font-size: 12.5px; color: var(--muted); }
 .cam-go { font-weight: 700; color: var(--surface); background: var(--accent); border-radius: 10px; padding: 8px 12px; flex: none; }
@@ -340,6 +341,12 @@ details.more .scroll { padding: 0 8px 8px 0; }
     <div class="nowbar-grid" id="waves-grid"></div>
     <p class="nowbar-src" id="waves-src"></p>
   </section>
+
+  <a class="cam maplink" href="kaart/">
+    <span class="cam-dot map-dot" aria-hidden="true"></span>
+    <span class="cam-txt"><b>Wind- en golfkaart</b><em>Noordzee · 5 dagen vooruit · golfhoogte en wind per plek</em></span>
+    <span class="cam-go" aria-hidden="true">Open ›</span>
+  </a>
 
   <a class="cam" href="https://reddingsbrigade-bloemendaal.nl/beachcam/" target="_blank" rel="noopener">
     <span class="cam-dot" aria-hidden="true"></span>

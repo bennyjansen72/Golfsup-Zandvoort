@@ -1,0 +1,148 @@
+// Gegevens voor de wind- en golfkaart: een raster over de zuidelijke Noordzee plus een paar vaste plekken.
+// Gedeeld door de GitHub-taak (map_job.js, Node) en de kaartpagina (als reserve als map.json ontbreekt of oud is).
+// Bron: Open-Meteo, ECMWF IFS (wind) en ECMWF WAM (golven), allebei 0,25°; het raster valt precies op hun rasterpunten.
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.KGRID = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+  // Raster: 51,0–55,0 °N en 1,5–7,0 °O, elke 0,25° (ongeveer 17 × 28 km).
+  var G = { lat0: 51.0, lon0: 1.5, d: 0.25, ny: 17, nx: 23 };
+  var HOURS = 120;   // 5 dagen vooruit
+  var SPOTS = [
+    { id: "zv", name: "Zandvoort", lat: 52.375, lon: 4.525, main: true },
+    { id: "ij", name: "IJmuiden", lat: 52.463, lon: 4.555 },
+    { id: "wz", name: "Wijk aan Zee", lat: 52.495, lon: 4.592 },
+    { id: "eg", name: "Egmond aan Zee", lat: 52.620, lon: 4.623 },
+    { id: "pe", name: "Petten", lat: 52.770, lon: 4.652 },
+    { id: "dh", name: "Den Helder", lat: 52.955, lon: 4.720 },
+    { id: "nw", name: "Noordwijk", lat: 52.243, lon: 4.418 },
+    { id: "sc", name: "Scheveningen", lat: 52.110, lon: 4.270 },
+    { id: "hh", name: "Hoek van Holland", lat: 51.985, lon: 4.110 },
+    { id: "ep", name: "Europlatform", lat: 51.998, lon: 3.275, sea: true },
+    { id: "k13", name: "K13a", lat: 53.218, lon: 3.219, sea: true }
+  ];
+  var W_URL = "https://api.open-meteo.com/v1/forecast?models=ecmwf_ifs025&wind_speed_unit=kn&timeformat=unixtime&forecast_days=6&hourly=wind_speed_10m,wind_direction_10m";
+  var M_URL = "https://marine-api.open-meteo.com/v1/marine?models=ecmwf_wam&timeformat=unixtime&forecast_days=6&hourly=wave_height,wave_direction,wave_peak_period";
+
+  function points() {
+    var p = [];
+    for (var iy = 0; iy < G.ny; iy++) for (var ix = 0; ix < G.nx; ix++) p.push([+(G.lat0 + iy * G.d).toFixed(2), +(G.lon0 + ix * G.d).toFixed(2)]);
+    return p;
+  }
+  function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+
+  // Haalt een lijst punten op in stukken van 100 (Open-Meteo telt elk punt als een aanvraag: rustig aan).
+  async function fetchMany(getJSON, base, pts, extra, pause) {
+    var out = [];
+    for (var i = 0; i < pts.length; i += 100) {
+      var part = pts.slice(i, i + 100);
+      var url = base + (extra || "") + "&latitude=" + part.map(function (x) { return x[0]; }).join(",") + "&longitude=" + part.map(function (x) { return x[1]; }).join(",");
+      var r = await getJSON(url);
+      if (!Array.isArray(r)) r = [r];
+      if (r.length !== part.length) throw new Error("onverwacht antwoord van Open-Meteo");
+      out = out.concat(r);
+      if (i + 100 < pts.length && pause) await sleep(pause);
+    }
+    return out;
+  }
+
+  // Ontbrekende uren (ECMWF is verder vooruit 3-uurlijks) lineair opvullen; geen gegevens aan de randen laten staan.
+  function fillTime(a, deg) {
+    var n = a.length, last = -1;
+    for (var i = 0; i < n; i++) {
+      if (a[i] == null) continue;
+      if (last >= 0 && i - last > 1 && i - last <= 6) {
+        for (var j = last + 1; j < i; j++) {
+          var f = (j - last) / (i - last), x = a[last], y = a[i];
+          if (deg) { var dd = ((y - x + 540) % 360) - 180; a[j] = (x + f * dd + 360) % 360; }
+          else a[j] = x + f * (y - x);
+        }
+      }
+      last = i;
+    }
+    return a;
+  }
+
+  function b64(u8) {
+    if (typeof Buffer !== "undefined") return Buffer.from(u8).toString("base64");
+    var s = ""; for (var i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+    return btoa(s);
+  }
+  function unb64(s) {
+    if (typeof Buffer !== "undefined" && typeof window === "undefined") return new Uint8Array(Buffer.from(s, "base64"));
+    var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u;
+  }
+  // Codering per waarde in één byte; 255 = geen gegevens.
+  var ENC = {
+    wh: function (x) { return x == null ? 255 : Math.max(0, Math.min(254, Math.round(x / 0.05))); },       // golfhoogte, 5 cm
+    wd: function (x) { return x == null ? 255 : Math.round(((x % 360) + 360) % 360 / 2) % 180; },             // golfrichting, 2°
+    wp: function (x) { return x == null ? 255 : Math.max(0, Math.min(254, Math.round(x * 10))); },            // piekperiode, 0,1 s
+    uv: function (x) { return x == null ? 255 : Math.max(0, Math.min(254, Math.round(x * 2) + 127)); }        // wind u/v, 0,5 kn
+  };
+  var DEC = {
+    wh: function (b) { return b === 255 ? NaN : b * 0.05; },
+    wd: function (b) { return b === 255 ? NaN : b * 2; },
+    wp: function (b) { return b === 255 ? NaN : b / 10; },
+    uv: function (b) { return b === 255 ? NaN : (b - 127) / 2; }
+  };
+  function r1(x) { return x == null ? null : Math.round(x * 10) / 10; }
+  function r2(x) { return x == null ? null : Math.round(x * 100) / 100; }
+  function r0(x) { return x == null ? null : Math.round(x); }
+
+  // Alles ophalen en compact verpakken. getJSON(url) moet de JSON teruggeven (of een fout gooien).
+  async function build(getJSON, opt) {
+    opt = opt || {};
+    var pause = opt.pause == null ? 8000 : opt.pause;
+    var pts = points();
+    var W = await fetchMany(getJSON, W_URL, pts, "", pause);
+    if (pause) await sleep(pause);
+    var M = await fetchMany(getJSON, M_URL, pts, "", pause);
+    var sp = SPOTS.map(function (s) { return [s.lat, s.lon]; });
+    var SW = await fetchMany(getJSON, W_URL.replace("hourly=", "hourly=wind_gusts_10m,"), sp, "&cell_selection=sea", 0);
+    var SM = await fetchMany(getJSON, M_URL, sp, "&cell_selection=sea", 0);
+
+    var now = Math.floor(Date.now() / 3600000) * 3600;
+    var times = W[0].hourly.time, i0 = times.indexOf(now);
+    if (i0 < 0) i0 = times.findIndex(function (t) { return t >= now; });
+    if (i0 < 0) throw new Error("geen uren vooruit");
+    var t0 = times[i0];
+    function idx(json) { var tt = json.hourly.time; return function (k) { return tt.indexOf(t0 + k * 3600); }; }
+    function series(json, key, deg) {
+      var at = idx(json), a = [];
+      for (var k = 0; k < HOURS; k++) { var j = at(k); a.push(j < 0 ? null : json.hourly[key][j]); }
+      return fillTime(a, deg);
+    }
+    // Hoeveel uren hebben echt wind (aan het eind kan ECMWF ophouden).
+    var n = HOURS, ws0 = series(W[0], "wind_speed_10m");
+    while (n > 0 && ws0[n - 1] == null) n--;
+    var N = pts.length, L = n * N;
+    var U = new Uint8Array(L), V = new Uint8Array(L), WH = new Uint8Array(L), WD = new Uint8Array(L), WP = new Uint8Array(L);
+    for (var p = 0; p < N; p++) {
+      var ws = series(W[p], "wind_speed_10m"), wd = series(W[p], "wind_direction_10m", true);
+      var h = series(M[p], "wave_height"), d = series(M[p], "wave_direction", true), per = series(M[p], "wave_peak_period");
+      for (var k = 0; k < n; k++) {
+        var o = k * N + p, u = null, v = null;
+        if (ws[k] != null && wd[k] != null) { var rad = wd[k] * Math.PI / 180; u = -ws[k] * Math.sin(rad); v = -ws[k] * Math.cos(rad); }
+        U[o] = ENC.uv(u); V[o] = ENC.uv(v);
+        WH[o] = ENC.wh(h[k]); WD[o] = ENC.wd(h[k] == null ? null : d[k]); WP[o] = ENC.wp(h[k] == null ? null : per[k]);
+      }
+    }
+    var spots = SPOTS.map(function (s, i) {
+      return { id: s.id, name: s.name, lat: s.lat, lon: s.lon, main: s.main || undefined, sea: s.sea || undefined,
+        ws: series(SW[i], "wind_speed_10m").slice(0, n).map(r1), wdir: series(SW[i], "wind_direction_10m", true).slice(0, n).map(r0), gu: series(SW[i], "wind_gusts_10m").slice(0, n).map(r1),
+        wh: series(SM[i], "wave_height").slice(0, n).map(r2), wd: series(SM[i], "wave_direction", true).slice(0, n).map(r0), wp: series(SM[i], "wave_peak_period").slice(0, n).map(r1) };
+    });
+    return { v: 1, made: Date.now(), t0: t0, n: n, g: G, src: "ECMWF IFS (wind) en ECMWF WAM (golven) via Open-Meteo",
+      u: b64(U), vv: b64(V), wh: b64(WH), wd: b64(WD), wp: b64(WP), spots: spots };
+  }
+
+  // Uitpakken naar Float32Arrays (NaN = geen gegevens).
+  function decode(P) {
+    function f(s, dec) { var u = unb64(s), a = new Float32Array(u.length); for (var i = 0; i < u.length; i++) a[i] = dec(u[i]); return a; }
+    return { t0: P.t0, n: P.n, g: P.g, made: P.made, src: P.src, spots: P.spots,
+      u: f(P.u, DEC.uv), v: f(P.vv, DEC.uv), wh: f(P.wh, DEC.wh), wd: f(P.wd, DEC.wd), wp: f(P.wp, DEC.wp) };
+  }
+
+  return { G: G, SPOTS: SPOTS, HOURS: HOURS, build: build, decode: decode, points: points };
+});
