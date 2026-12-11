@@ -48,7 +48,7 @@ body { overscroll-behavior: none; }
 /* Achtergrondfoto: vast achter de app, bovenaan zichtbaar en naar beneden vervagend in de achtergrondkleur. */
 body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; transform: translateZ(0);
   background: linear-gradient(var(--photo-tint), var(--photo-tint)),
-    linear-gradient(180deg, rgba(8, 30, 44, 0.50) 0%, rgba(8, 30, 44, 0.12) 22%, rgba(8, 30, 44, 0) 45%, var(--veil-end) 100%), url("bg.webp") 55% 45% / cover no-repeat; }
+    linear-gradient(180deg, rgba(8, 30, 44, 0.50) 0%, rgba(8, 30, 44, 0.12) 22%, rgba(8, 30, 44, 0) 45%, var(--veil-end) 100%), url("bg.jpg") 55% 45% / cover no-repeat; }
 body { margin: 0; background: transparent; color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.5;
   padding-top: calc(env(safe-area-inset-top, 0px) + 18px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
@@ -131,13 +131,13 @@ header.top .sub { font-size: 12px; color: rgba(255, 255, 255, 0.88); text-shadow
 .alert { position: relative; overflow: hidden; border-radius: 20px; padding: 18px 16px 16px; color: #F4FBFD; min-height: 470px; display: flex; flex-direction: column;
   background: radial-gradient(110% 60% at 0% 0%, rgba(8, 30, 44, 0.68) 0%, rgba(8, 30, 44, 0.25) 55%, rgba(8, 30, 44, 0) 80%),
     linear-gradient(0deg, rgba(8, 30, 44, 0.88) 0%, rgba(8, 30, 44, 0.45) 24%, rgba(8, 30, 44, 0) 42%),
-    url("alert2.webp") 70% 22% / auto 112% no-repeat, #33505F;
+    url("alert2.jpg") 70% 22% / auto 112% no-repeat, #33505F;
   box-shadow: 0 10px 30px rgba(11, 42, 60, 0.35); border: 1px solid rgba(255, 255, 255, 0.12); }
 .alert > * { position: relative; z-index: 1; }
 .alert-tag { font-size: clamp(34px, 10vw, 60px); font-weight: 700; letter-spacing: 0.02em; line-height: 0.95; color: #FFE27A; text-transform: uppercase; white-space: nowrap; }
 .alert.none .alert-tag { color: #E3EDF1; font-size: clamp(26px, 7vw, 36px); }
 .alert.none { background: linear-gradient(rgba(60, 74, 84, 0.45), rgba(60, 74, 84, 0.45)), radial-gradient(90% 55% at 0% 0%, rgba(8, 30, 44, 0.55) 0%, rgba(8, 30, 44, 0) 70%),
-    linear-gradient(0deg, rgba(8, 30, 44, 0.88) 0%, rgba(8, 30, 44, 0.45) 24%, rgba(8, 30, 44, 0) 42%), url("alert2.webp") 70% 22% / auto 112% no-repeat, #33505F; }
+    linear-gradient(0deg, rgba(8, 30, 44, 0.88) 0%, rgba(8, 30, 44, 0.45) 24%, rgba(8, 30, 44, 0) 42%), url("alert2.jpg") 70% 22% / auto 112% no-repeat, #33505F; }
 .alert-when { margin: 10px 0 0; font-size: 19px; font-weight: 700; line-height: 1.25; max-width: 60%; }
 .alert-when small { display: block; font-size: 15px; font-weight: 400; opacity: 0.85; margin-top: 2px; }
 .alert-stats { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 14px; max-width: 175px; }

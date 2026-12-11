@@ -1,6 +1,6 @@
 // Service worker: app-bestanden bewaren voor offline openen; gegevens altijd eerst van het netwerk.
-const CACHE = "golfsup-v58";
-const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./favicon-32.png", "./bg.webp", "./alert2.webp", "./engine.js", "./fonts/outfit-latin-400-normal.woff2", "./fonts/outfit-latin-600-normal.woff2", "./fonts/outfit-latin-700-normal.woff2"];
+const CACHE = "golfsup-v59";
+const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./favicon-32.png", "./bg.jpg", "./alert2.jpg", "./engine.js", "./fonts/outfit-latin-400-normal.woff2", "./fonts/outfit-latin-600-normal.woff2", "./fonts/outfit-latin-700-normal.woff2"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
