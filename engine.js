@@ -14,12 +14,16 @@
     now: "https://api.open-meteo.com/v1/forecast?latitude=52.37&longitude=4.53&timeformat=unixtime&timezone=Europe%2FAmsterdam&current=temperature_2m,apparent_temperature,weather_code,is_day,cloud_cover,precipitation",
     // Metingen staan op de branch "data" (zie .github/workflows/rws.yml); als dat niet lukt, de oude kopie naast de app.
     rws: "https://raw.githubusercontent.com/bennyjansen72/Golfsup-Zandvoort/data/rws.json",
+    // Wekelijks bijgestelde boeivoorspelling (nowc_fit.py).
+    nowc: "https://raw.githubusercontent.com/bennyjansen72/Golfsup-Zandvoort/data/nowc.json",
     rwsOld: "data/rws.json"
   };
   // Kust bij Zandvoort loopt ongeveer 20°-200°; de normaal naar zee wijst naar 290° (WNW).
   var SHORE = 290;
   var TF = { push: 1.00, pushhi: 1.02, rise: 1.0, ebb: 0.965, ebbhi: 1.00, low: 0.985, lowhi: 1.00 };
   // Boeivoorspelling MS2 over L uur: [1, MS2, K14, J6, L9 (m), aanlandig, aflandig, |langs| (kn, voorspeld uur), aanlandig, aflandig (kn, nu)].
+  // Dit zijn de vaste startwaarden. Sinds 11 dec stelt nowc_fit.py ze in de GitHub-taak elke week opnieuw af op 60 dagen
+  // metingen (nowc.json op de branch data); build() gebruikt die als ze geldig zijn (validNowc).
   var NOWC = {"1":[-0.019,0.9318,0.0088,0.0898,-0.0624,0.0111,0.0078,0.0048,-0.0087,-0.0092],"2":[-0.0383,0.8272,0.0112,0.1641,-0.0777,0.0181,0.0109,0.0104,-0.0123,-0.0129],"3":[-0.0528,0.7206,-0.0012,0.232,-0.0703,0.0244,0.0132,0.0153,-0.015,-0.0154],"4":[-0.0606,0.6564,-0.0593,0.304,-0.0612,0.0296,0.0146,0.0193,-0.0168,-0.0164],"5":[-0.0628,0.6322,-0.1606,0.3808,-0.0506,0.0341,0.0156,0.0225,-0.0183,-0.0166],"6":[-0.06,0.6196,-0.2538,0.4382,-0.0368,0.038,0.0164,0.025,-0.0194,-0.0165],"7":[-0.0532,0.6064,-0.3126,0.458,-0.0177,0.041,0.0172,0.0271,-0.0195,-0.0159],"8":[-0.0449,0.5988,-0.3678,0.4695,0.0024,0.0441,0.0184,0.0289,-0.0197,-0.0157],"9":[-0.0333,0.5782,-0.3646,0.4495,0.0095,0.0464,0.0192,0.0305,-0.019,-0.0151]};
 
   var NAMES = ["N","NNO","NO","ONO","O","OZO","ZO","ZZO","Z","ZZW","ZW","WZW","W","WNW","NW","NNW"];
@@ -106,6 +110,8 @@
     if (R.rws && R.rws.tides) d.tides = R.rws.tides.map(function (e) { return { u: e[0] / 3600, k: e[1], v: e[2] / 100 }; });
     // Rijkswaterstaat
     measFrom(R.rws, d);
+    d.NOWC = validNowc(R.nowc) || NOWC;
+    d.nw = nowcInfo(R.nowc);
     calibrate(d);
     buildKL(d);
     return d;
@@ -180,6 +186,23 @@
     d.cal.err = er;
   }
 
+  // Wekelijks bijgestelde coëfficiënten uit nowc.json, alleen als ze compleet en eindig zijn; anders de vaste NOWC.
+  function validNowc(N) {
+    if (!N || !N.c) return null;
+    for (var L = 1; L <= 9; L++) {
+      var c = N.c[String(L)];
+      if (!c || c.length !== 10 || !c.every(function (v) { return typeof v === "number" && isFinite(v); })) return null;
+    }
+    return N.c;
+  }
+  // Korte samenvatting voor de app: wanneer bijgesteld en hoe goed op de toetsuren (3 uur vooruit).
+  function nowcInfo(N) {
+    if (!N || !N.made) return null;
+    var t = N.test && N.test["3"];
+    return { made: N.made, fit: N.fit_made || null, own: !!validNowc(N) && !!N.fit_made, isNew: !!N.new, reason: N.reason, days: N.days, n: N.n,
+      t3: t ? { oud: t.oud, nieuw: t.nieuw, gelijk: t.gelijk, nt: t.nt } : null };
+  }
+
   function nowcast(d, u) {
     if (d.end === null || d.end === undefined) return null;
     var L = Math.round(u - d.end);
@@ -190,7 +213,7 @@
     if (kn === undefined) { kn = d.M.GFS.kn[u]; deg = d.M.GFS.deg[u]; }
     var ws = lastMeas(d, "hkn_ws"), wd = lastMeas(d, "hkn_wd");
     if (kn === undefined || !ws || !wd) return null;
-    var a = comps(kn, deg), b = comps(ws.v, wd.v), c = NOWC[String(Math.min(L, 9))];
+    var a = comps(kn, deg), b = comps(ws.v, wd.v), c = (d.NOWC || NOWC)[String(Math.min(L, 9))];
     var f = [1, x[0], x[1], x[2], x[3], a.on, a.off, a.al, b.on, b.off], y = 0;
     f.forEach(function (v, i) { y += v * c[i]; });
     return { h: Math.max(0, y), L: L, w: L <= 3 ? 1 : Math.max(0, (12 - L) / 9) };
@@ -390,16 +413,16 @@
     var off = null;
     if (V && V.off) { var on = 0, om = 0, oc = 0; [1, 3, 6, 12, 24].forEach(function (Lx) { var o = V.off[Lx]; if (o) { on += o.n; om += o.m; oc += o.c; } });
       if (on >= 10) off = { n: Math.round(on), m: +(om / on).toFixed(2), c: +(oc / on).toFixed(2) }; }
-    return { v: 1, made: Date.now(), end: d.end, M: M, KL: KL, off: off, sun: d.sun, tides: d.tides, cur: { v: only(d.cur.v, from, 2), dir: only(d.cur.dir, from, 0) }, now: d.now, cal: d.cal, stats: stats };
+    return { v: 1, made: Date.now(), end: d.end, M: M, KL: KL, off: off, sun: d.sun, tides: d.tides, cur: { v: only(d.cur.v, from, 2), dir: only(d.cur.dir, from, 0) }, now: d.now, cal: d.cal, stats: stats, nw: d.nw };
   }
   function unpack(F, rws) {
-    var d = { M: F.M, KL: F.KL, sun: F.sun || {}, tides: F.tides || [], cur: F.cur || { v: {}, dir: {} }, now: F.now, cal: F.cal, stats: F.stats, off: F.off, rws: rws, made: F.made, packed: true };
+    var d = { M: F.M, KL: F.KL, sun: F.sun || {}, tides: F.tides || [], cur: F.cur || { v: {}, dir: {} }, now: F.now, cal: F.cal, stats: F.stats, off: F.off, nw: F.nw, rws: rws, made: F.made, packed: true };
     measFrom(rws, d);
     return d;
   }
 
   var E = { TZ: TZ, URLS: URLS, NAMES: NAMES, MODELS: MODELS, LIM0: LIM0, LEADS: LEADS, kind: kind, compass: compass, local: local, nowU: nowU, score: score, omSeries: omSeries, omVals: omVals, wxRank: wxRank,
     build: build, measFrom: measFrom, shore: shore, shoreFrac: shoreFrac, seaSide: seaSide, phase: phase, lastMeas: lastMeas, energy: energy, cell: cell, hourCell: hourCell, darkU: darkU, alertRuns: alertRuns,
-    leadStat: leadStat, applyLeadBias: applyLeadBias, verifyStep: verifyStep, pack: pack, unpack: unpack };
+    leadStat: leadStat, applyLeadBias: applyLeadBias, verifyStep: verifyStep, pack: pack, unpack: unpack, validNowc: validNowc, nowcInfo: nowcInfo, NOWC: NOWC };
   if (typeof module !== "undefined" && module.exports) module.exports = E; else root.GolfEngine = E;
 })(typeof self !== "undefined" ? self : this);

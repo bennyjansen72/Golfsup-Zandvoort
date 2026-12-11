@@ -387,6 +387,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
     <div class="scroll" style="padding:0"><table class="t2" id="meas-table"></table></div>
     <svg class="chart" id="chart" viewBox="0 0 560 220" role="img" aria-label="Golfhoogte van de laatste 48 uur bij Munitiestort 2 en boeien verder op zee"></svg>
     <div class="legend" id="legend"></div>
+    <p class="note" id="nowc-note" hidden></p>
     <p class="note">Hm0 is de significante golfhoogte, Tm-1,0 de energieperiode, Tm02 de gemiddelde periode. Energie is 0,49 × Hm0² × Tm-1,0 in kW per meter golffront. Richting is waaruit de swell komt.</p>
   </section>
 
@@ -492,13 +493,13 @@ details.more .scroll { padding: 0 8px 8px 0; }
     });
   }
   function loadSelf(rws) {
-    var jobs = ["ec", "gf", "wind", "now", "cur"].map(function (k) {
+    var jobs = ["ec", "gf", "wind", "now", "cur", "nowc"].map(function (k) {
       return getJSON(URLS[k]).then(function (j) { return [k, j, null]; }, function (e) { return [k, null, e]; });
     });
     jobs.push(Promise.resolve(["rws", rws, rws ? null : new Error("rws")]));
     return Promise.all(jobs).then(function (res) {
       var R = {}, errs = [];
-      res.forEach(function (r) { R[r[0]] = r[1]; if (r[2]) errs.push(r[0] === "rws" ? "metingen van Rijkswaterstaat" : r[0] === "now" ? "weer nu (Open-Meteo)" : r[0] === "cur" ? "getijdestroming (Open-Meteo)" : "Open-Meteo (" + r[0] + ")"); });
+      res.forEach(function (r) { R[r[0]] = r[1]; if (r[2] && r[0] !== "nowc") errs.push(r[0] === "rws" ? "metingen van Rijkswaterstaat" : r[0] === "now" ? "weer nu (Open-Meteo)" : r[0] === "cur" ? "getijdestroming (Open-Meteo)" : "Open-Meteo (" + r[0] + ")"); });
       $("refresh").disabled = false;
       if (!R.ec && !R.gf) { showErr("De voorspelling kon niet worden opgehaald. Controleer je internetverbinding en probeer Ververs."); return; }
       D = build(R);
@@ -954,7 +955,20 @@ details.more .scroll { padding: 0 8px 8px 0; }
     $("waves-grid").innerHTML = tiles.map(function (x) { return "<div><b>" + x[0] + "</b><span>" + x[1] + "</span><em>" + x[2] + "</em></div>"; }).join("");
     $("waves-src").textContent = "Boei IJmuiden Munitiestort 2, " + (ten ? "10-minutenmeting" : "uurgemiddelde") + " van " + hm(t) + ". Hoogtes uit de losse golven (tijdsdomein); deining is het deel met lange golven (vanaf ongeveer 10 s). ≈ is een schatting: de gemiddelde golf is op zee ongeveer 0,63 keer de hoogste derde. De laagste golf wordt niet gemeten.";
   }
-  function renderAll() { renderStatus(); render(); renderNow(); renderWaves(); renderMeas(); }
+  // Wekelijks bijgestelde boeivoorspelling (nowc_fit.py in de GitHub-taak): wanneer en hoe goed.
+  function renderNowc() {
+    var N = D.nw, el = $("nowc-note");
+    if (!N) { el.hidden = true; return; }
+    var dt = function (iso) { var l = local(Date.parse(iso) / 36e5); return l.dm + " " + MON[l.mo]; };
+    var cmv = function (v) { return Math.round(v * 100) + " cm"; };
+    var t = "Boeivoorspelling (Claude in de eerste uren na de laatste meting): ";
+    if (N.own) t += "elke week bijgesteld op " + (N.days || 60) + " dagen metingen van Munitiestort 2, K14, J6, L9 en de wind; laatst bijgesteld op " + dt(N.fit) + ".";
+    else t += "nog de vaste startwaarden.";
+    if (N.isNew && N.t3) t += " Toets op " + N.t3.nt + " uren die de fit niet kende, 3 uur vooruit: gemiddeld " + cmv(N.t3.nieuw) + " ernaast, met de vorige waarden " + cmv(N.t3.oud) + ", als je aanneemt dat het gelijk blijft " + cmv(N.t3.gelijk) + ".";
+    if (!N.isNew) t += " Laatste controle " + dt(N.made) + ": waarden niet aangepast (" + N.reason + ")" + (N.t3 ? "; 3 uur vooruit zit hij gemiddeld " + cmv(N.t3.oud) + " ernaast" : "") + ".";
+    el.textContent = t; el.hidden = false;
+  }
+  function renderAll() { renderStatus(); render(); renderNow(); renderWaves(); renderMeas(); renderNowc(); }
 
   // ---------- Bediening ----------
   LIM_IDS.forEach(function (id) { $(id).addEventListener("input", function () { try { var o = {}; LIM_IDS.forEach(function (k) { o[k] = $(k).value; }); localStorage.setItem("golfsup-limits", JSON.stringify(o)); } catch (e) {} render(); }); });

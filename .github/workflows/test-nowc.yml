@@ -1,0 +1,23 @@
+name: Test herfit boeivoorspelling (tijdelijk)
+on:
+  push:
+    branches: [nowc-herfit]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 nowc_fit.py /tmp/nowc.json --force
+      - run: python3 nowc_fit.py /tmp/nowc.json   # tweede keer: moet overslaan
+      - run: cat /tmp/nowc.json
+      - name: Rekenkern met en zonder nieuwe coëfficiënten
+        run: |
+          node -e '
+          const E=require("./engine.js"),fs=require("fs");
+          (async()=>{const g=async u=>(await fetch(u)).json();
+          const R={rws:await g(E.URLS.rws)};for(const k of ["ec","gf","wind","cur","now"])R[k]=await g(E.URLS[k]);
+          const a=E.build(R);R.nowc=JSON.parse(fs.readFileSync("/tmp/nowc.json"));const b=E.build(R);
+          console.log("eigen coëfficiënten:",b.NOWC!==E.NOWC, JSON.stringify(b.nw));
+          Object.keys(b.KL).map(Number).sort((x,y)=>x-y).forEach(u=>{const A=a.KL[u],B=b.KL[u];if(B.nc)console.log(E.local(u).day,E.local(u).h,"vast",A.nc&&A.nc.h.toFixed(2),"nieuw",B.nc.h.toFixed(2),"claude",A.h.toFixed(2),"->",B.h.toFixed(2))});
+          const F=E.pack(b,null);console.log("pack nw",JSON.stringify(F.nw));})().catch(e=>{console.error(e);process.exit(1)});'

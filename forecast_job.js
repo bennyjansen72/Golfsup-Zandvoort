@@ -37,7 +37,8 @@ function dayTxt(day) { const l = E.local(Date.parse(day + "T12:00:00Z") / 36e5);
 async function main() {
   fs.mkdirSync(outDir, { recursive: true });
   const rws = readJSON(rwsPath, null);
-  const R = { rws };
+  // Wekelijks bijgestelde boeivoorspelling (nowc_fit.py); ontbreekt hij, dan de vaste waarden uit engine.js.
+  const R = { rws, nowc: readJSON(path.join(outDir, "nowc.json"), null) };
   for (const k of ["ec", "gf", "wind", "cur", "now"]) {
     try { R[k] = await getJSON(E.URLS[k]); } catch (e) { console.log("Niet gelukt:", k, e.message); R[k] = null; }
   }
