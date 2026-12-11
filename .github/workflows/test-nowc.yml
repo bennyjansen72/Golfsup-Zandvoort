@@ -8,9 +8,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: python3 nowc_fit.py /tmp/nowc.json --force
-      - run: python3 nowc_fit.py /tmp/nowc.json   # tweede keer: moet overslaan
-      - run: cat /tmp/nowc.json
+      - run: curl -s -o /tmp/rws.json https://raw.githubusercontent.com/bennyjansen72/Golfsup-Zandvoort/data/rws.json
+      - run: time python3 nowc_fit.py /tmp/rws.json /tmp/nowc.json /tmp/nd.json --force
+      - run: time python3 nowc_fit.py /tmp/rws.json /tmp/nowc.json /tmp/nd.json --force   # tweede poging vult verder aan
+      - run: python3 nowc_fit.py /tmp/rws.json /tmp/nowc.json /tmp/nd.json   # moet overslaan
+      - run: cat /tmp/nowc.json; ls -la /tmp/nd.json
       - name: Rekenkern met en zonder nieuwe coëfficiënten
         run: |
           node -e '

@@ -3,10 +3,15 @@
 
 Draait in de GitHub-taak (.github/workflows/rws.yml), vóór forecast_job.js. Gebruikt alleen de standaardbibliotheek.
 
-Gebruik: python3 nowc_fit.py <nowc.json> [--force]
+Gebruik: python3 nowc_fit.py <rws.json> <nowc.json> <nowc_data.json> [--force]
+
+Elke run (elk kwartier/uur) worden de uurwaarden uit rws.json bijgeschreven in een eigen archief <nowc_data.json>
+(60 dagen, op de branch data), zonder extra verzoeken. Eens per week wordt daarop gefit. Ontbreken er stukken
+(bijvoorbeeld de eerste keer), dan worden die met een tijdslimiet bij Rijkswaterstaat aangevuld; lukt dat niet
+helemaal, dan volgt over 6 uur een nieuwe poging en groeit het archief vanzelf aan.
 
 Wat het doet (zelfde opzet als de oude wekelijkse herfit in het claude.ai-artefact):
-- haalt 60 dagen uurgemiddelden op bij Rijkswaterstaat: Hm0 van Munitiestort 2, K14, J6 en L9, en de wind van
+- gebruikt 60 dagen uurgemiddelden van Rijkswaterstaat: Hm0 van Munitiestort 2, K14, J6 en L9, en de wind van
   Hollandse Kust Noord (snelheid en richting);
 - per vooruittermijn L = 1..9 uur een lineaire regressie
       MS2(t+L) = c0 + c1*MS2 + c2*K14 + c3*J6 + c4*L9            (m, gemeten op t)
@@ -43,13 +48,17 @@ LAMBDA = 50.0           # sterkte van de trek naar de huidige coëfficiënten (i
 LEADS = list(range(1, 10))
 NAMES = ["constante", "MS2", "K14", "J6", "L9", "aanlandig (t+L)", "aflandig (t+L)", "langs kust (t+L)", "aanlandig (nu)", "aflandig (nu)"]
 
+BUDGET = 240           # seconden om ontbrekende stukken bij Rijkswaterstaat aan te vullen
+CHUNK_DAYS = 3
+
+# sleutel in het archief, sleutel in rws.json, locatie, grootheid, eenheid, compartiment
 SERIES = [
-    ("ms2", "ijmuiden.munitiestort.2", "Hm0", "cm", "OW"),
-    ("k14", "k14", "Hm0", "cm", "OW"),
-    ("j6", "j6", "Hm0", "cm", "OW"),
-    ("l9", "l9", "Hm0", "cm", "OW"),
-    ("ws", "hollandsekust.noord.alpha", "WINDSHD", "m/s", "LT"),
-    ("wd", "hollandsekust.noord.alpha", "WINDRTG", "graad", "LT"),
+    ("ms2", "ms2", "ijmuiden.munitiestort.2", "Hm0", "cm", "OW"),
+    ("k14", "k14", "k14", "Hm0", "cm", "OW"),
+    ("j6", "j6", "j6", "Hm0", "cm", "OW"),
+    ("l9", "l9", "l9", "Hm0", "cm", "OW"),
+    ("ws", "hkn_ws", "hollandsekust.noord.alpha", "WINDSHD", "m/s", "LT"),
+    ("wd", "hkn_wd", "hollandsekust.noord.alpha", "WINDRTG", "graad", "LT"),
 ]
 
 
@@ -68,45 +77,86 @@ def valid_c(c):
     return isinstance(c, dict) and all(isinstance(c.get(L), list) and len(c[L]) == 10 and all(isinstance(x, (int, float)) and math.isfinite(x) for x in c[L]) for L in LEADS)
 
 
-def hourly(key, pts, start_u, hours):
-    """10-minutenwaarden naar uurgemiddelden (zelfde manier als rws_fetch.py)."""
+def hourly(key, pts):
+    """10-minutenwaarden naar uurgemiddelden {uur: waarde}, in dezelfde eenheden als rws.json (cm, kn, graden)."""
     b = {}
     for t, v in pts:
-        i = int(t.timestamp() // 3600) - start_u
-        if 0 <= i < hours:
-            b.setdefault(i, []).append(v)
-    out = [None] * hours
-    for i, vs in b.items():
+        b.setdefault(int(t.timestamp() // 3600), []).append(v)
+    out = {}
+    for u, vs in b.items():
         if key == "wd":
             sx = sum(math.cos(math.radians(v)) for v in vs)
             sy = sum(math.sin(math.radians(v)) for v in vs)
-            out[i] = (math.degrees(math.atan2(sy, sx)) + 360) % 360
+            out[u] = round((math.degrees(math.atan2(sy, sx)) + 360) % 360)
         elif key == "ws":
-            out[i] = sum(vs) / len(vs) * 1.94384   # knopen
+            out[u] = round(sum(vs) / len(vs) * 1.94384, 1)   # knopen
         else:
-            out[i] = sum(vs) / len(vs) / 100.0     # meter
+            out[u] = round(sum(vs) / len(vs))                # cm
     return out
 
 
-def get_data(now):
-    end_hour = now.replace(minute=0, second=0, microsecond=0)
-    start_hour = end_hour - timedelta(days=DAYS)
-    start_u = int(start_hour.timestamp() // 3600)
+def load_archive(path):
+    try:
+        A = json.load(open(path))
+        return {k: {int(u): v for u, v in A.get("s", {}).get(k, {}).items()} for k, *_ in SERIES}
+    except Exception:
+        return {k: {} for k, *_ in SERIES}
+
+
+def save_archive(path, A, now_u):
+    keep = now_u - DAYS * 24 - 24
+    out = {"v": 1, "s": {k: {str(u): v for u, v in sorted(A[k].items()) if u >= keep} for k in A}}
+    json.dump(out, open(path, "w"), separators=(",", ":"))
+
+
+def merge_rws(A, rws_path):
+    """Uurwaarden uit rws.json (laatste 8 dagen) in het archief zetten."""
+    try:
+        R = json.load(open(rws_path))
+    except Exception:
+        return 0
+    n = 0
+    for k, rk, *_ in SERIES:
+        arr = (R.get("s") or {}).get(rk) or []
+        for i, v in enumerate(arr):
+            if v is not None:
+                A[k][R["start"] + i] = v
+                n += 1
+    return n
+
+
+def backfill(A, now_u):
+    """Ontbrekende stukken van de laatste 60 dagen bij Rijkswaterstaat ophalen, binnen een tijdslimiet."""
+    t_start = time.time()
+    first = now_u - DAYS * 24
+    for k, rk, loc, g, unit, comp in SERIES:
+        u0 = first
+        while u0 < now_u:
+            u1 = min(u0 + CHUNK_DAYS * 24, now_u)
+            missing = sum(1 for u in range(u0, u1) if u not in A[k])
+            if missing > 6:
+                if time.time() - t_start > BUDGET:
+                    log("Aanvullen: tijd op, de rest bij een volgende poging.")
+                    return
+                b = datetime.fromtimestamp(u0 * 3600, timezone.utc) - timedelta(minutes=5)
+                e = datetime.fromtimestamp(u1 * 3600, timezone.utc)
+                pts = fetch(loc, g, unit, comp, b, e)
+                if pts:
+                    for u, v in hourly(k, pts).items():
+                        A[k].setdefault(u, v)
+                time.sleep(0.3)
+            u0 = u1
+
+
+def get_data(A, now_u):
+    """Het archief als lijsten per uur (meters, knopen, graden) voor de laatste 60 dagen."""
+    start_u = now_u - DAYS * 24
     hours = DAYS * 24
     S = {}
-    for key, loc, g, unit, comp in SERIES:
-        pts, t0, fails = [], start_hour - timedelta(minutes=5), 0
-        while t0 < end_hour:
-            t1 = min(t0 + timedelta(days=10), end_hour)
-            p = fetch(loc, g, unit, comp, t0, t1)
-            if p is None:
-                fails += 1
-            else:
-                pts += p
-            t0 = t1
-            time.sleep(0.3)
-        S[key] = hourly(key, pts, start_u, hours)
-        log(f"{key}: {sum(1 for x in S[key] if x is not None)} uren" + (f" ({fails} blokken mislukt)" if fails else ""))
+    for k, *_ in SERIES:
+        f = (lambda v: v / 100.0) if k in ("ms2", "k14", "j6", "l9") else (lambda v: float(v))
+        S[k] = [f(A[k][u]) if u in A[k] else None for u in range(start_u, start_u + hours)]
+        log(f"{k}: {sum(1 for x in S[k] if x is not None)} van {hours} uren")
     return S, start_u, hours
 
 
@@ -182,8 +232,12 @@ def sane(c):
     return all(abs(w) <= 0.08 for w in c[5:])   # hoogstens 8 cm per knoop
 
 
-def main(path, force=False):
+def main(rws_path, path, arch_path, force=False):
     now = datetime.now(timezone.utc)
+    now_u = int(now.timestamp() // 3600)
+    A = load_archive(arch_path)
+    log(f"Archief boeivoorspelling: {merge_rws(A, rws_path)} uurwaarden uit rws.json bijgewerkt.")
+    save_archive(arch_path, A, now_u)
     try:
         old = json.load(open(path))
     except Exception:
@@ -205,11 +259,11 @@ def main(path, force=False):
     out = dict(old)
     out["tried_ts"] = int(now.timestamp())
     try:
-        S, start_u, hours = get_data(now)
+        backfill(A, now_u)
     except Exception as e:
-        log(f"Boeivoorspelling: ophalen mislukt ({e}); huidige coëfficiënten blijven.")
-        json.dump(out, open(path, "w"), separators=(",", ":"))
-        return
+        log(f"Aanvullen bij Rijkswaterstaat mislukt ({e}); verder met wat er is.")
+    save_archive(arch_path, A, now_u)
+    S, start_u, hours = get_data(A, now_u)
 
     new, test, nmin, problems = {}, {}, 10 ** 9, []
     for L in LEADS:
@@ -252,7 +306,8 @@ def main(path, force=False):
     out.update({
         "v": 1,
         "made": now.strftime("%Y-%m-%dT%H:%MZ"),
-        "made_ts": int(now.timestamp()),
+        # Alleen als de toets echt gedaan is telt dit als de wekelijkse beurt; anders over 6 uur opnieuw (archief groeit).
+        "made_ts": int(now.timestamp()) if len(test) == len(LEADS) else old.get("made_ts", 0),
         "days": DAYS,
         "n": nmin if nmin < 10 ** 9 else 0,
         "new": take,
@@ -278,4 +333,6 @@ def main(path, force=False):
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    main(args[0] if args else "nowc.json", force="--force" in sys.argv)
+    if len(args) < 3:
+        sys.exit("Gebruik: python3 nowc_fit.py <rws.json> <nowc.json> <nowc_data.json> [--force]")
+    main(args[0], args[1], args[2], force="--force" in sys.argv)
