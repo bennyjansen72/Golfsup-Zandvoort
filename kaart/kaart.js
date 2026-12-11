@@ -459,7 +459,7 @@
     .then(function (r) { R = r; if (D) { makeBuoys(); updateSpots(); } }).catch(function () {});
   getJSON(RAW + "forecast.json").then(function (F) { KL = F && F.KL; renderInfo(); }).catch(function () {});
   getJSON(RAW + "map.json?t=" + Math.floor(Date.now() / 6e5))
-    .then(function (P) { if (!P || !P.n || Date.now() - P.made > 12 * 36e5 || (Date.now() / 1000 - P.t0) / 3600 > P.n - 24) throw new Error("oud"); start(P, true); })
+    .then(function (P) { if (!P || !P.n || /zelf/.test(location.search) || Date.now() - P.made > 12 * 36e5 || (Date.now() / 1000 - P.t0) / 3600 > P.n - 24) throw new Error("oud"); start(P, true); })
     .catch(function () {
       $("msg").textContent = "Kaart zelf ophalen bij Open-Meteo… (een paar seconden)";
       KGRID.build(getJSON, { pause: 1500, step: 2 }).then(function (P) { start(P, false); })
