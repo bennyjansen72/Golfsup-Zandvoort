@@ -39,7 +39,9 @@ SERIES = [
     ("ms2_t13", "ijmuiden.munitiestort.2", "T1/3", "s", "OW"),
     ("ms2_fp", "ijmuiden.munitiestort.2", "Fp", "Hz", "OW"),
     ("ms2_th0", "ijmuiden.munitiestort.2", "Th0", "graad", "OW"),
-    ("ms2_tw", "ijmuiden.munitiestort.2", "T", "oC", "OW"),
+    # Zeewatertemperatuur: Munitiestort 2 meet die niet. Buitenhaven IJmuiden (dicht bij de kust) en Munitiestort 1 (~30 km op zee).
+    ("ijb_tw", "ijmuiden.buitenhaven", "T", "oC", "OW"),
+    ("ms1_tw", "ijmuiden.munitiestort.1", "T", "oC", "OW"),
     ("hkw_tm10", "hollandsekust.west.alpha", "Tm-10", "s", "OW"),
     ("hkw_tm02", "hollandsekust.west.alpha", "Tm02", "s", "OW"),
     ("k14_tm10", "k14", "Tm-10", "s", "OW"),
@@ -190,7 +192,7 @@ def load_old(path):
         return None
 
 
-PRIORITY = ["ms2", "ms2_tm10", "ms2_tm02", "ms2_hmax", "ms2_tmax", "ms2_h13", "ms2_h110", "ms2_h150", "ms2_hte3", "ms2_t13", "ms2_fp", "ms2_th0", "ms2_tw", "ijm_ws", "ijm_wd", "hkn_ws", "hkn_wd"]
+PRIORITY = ["ms2", "ms2_tm10", "ms2_tm02", "ms2_hmax", "ms2_tmax", "ms2_h13", "ms2_h110", "ms2_h150", "ms2_hte3", "ms2_t13", "ms2_fp", "ms2_th0", "ijb_tw", "ms1_tw", "ijm_ws", "ijm_wd", "hkn_ws", "hkn_wd"]
 
 
 def main(path):
@@ -275,7 +277,7 @@ def main(path):
 
     # Laatste 10-minutenmeting van de golven bij Munitiestort 2.
     out["wave_now"] = None
-    wv = {k: latest("ms2" + k, deg=(k == "_th0")) for k in ("", "_hmax", "_tm10", "_tm02", "_tmax", "_h13", "_h110", "_h150", "_hte3", "_t13", "_fp", "_th0", "_tw")}
+    wv = {k: latest("ms2" + k, deg=(k == "_th0")) for k in ("", "_hmax", "_tm10", "_tm02", "_tmax", "_h13", "_h110", "_h150", "_hte3", "_t13", "_fp", "_th0")}
     if wv[""] and now.timestamp() - wv[""][0] < 3 * 3600:
         t0 = wv[""][0]
         def at(k, nd):
@@ -283,7 +285,7 @@ def main(path):
             return round(x[1], nd) if x and abs(x[0] - t0) <= 1800 else None
         out["wave_now"] = {"t": t0, "hm0": at("", 0), "hmax": at("_hmax", 0), "tm10": at("_tm10", 1), "tm02": at("_tm02", 1), "tmax": at("_tmax", 1),
                            "h13": at("_h13", 0), "h110": at("_h110", 0), "h150": at("_h150", 0), "hte3": at("_hte3", 0), "t13": at("_t13", 1),
-                           "fp": at("_fp", 3), "th0": at("_th0", 0), "tw": at("_tw", 1)}
+                           "fp": at("_fp", 3), "th0": at("_th0", 0)}
 
     # Laatste 10-minutenmeting van de wind (pier IJmuiden, anders buitenhaven, anders Hollandse Kust Noord).
     out["wind_now"] = None
@@ -293,8 +295,16 @@ def main(path):
             out["wind_now"] = {"name": name, "t": a[0], "kn": round(a[1], 1), "deg": b[1]}
             break
 
+    # Laatste 10-minutenmeting van de zeewatertemperatuur.
+    out["water_now"] = None
+    a, b = latest("ijb_tw"), latest("ms1_tw")
+    a = a if a and now.timestamp() - a[0] < 3 * 3600 else None
+    b = b if b and now.timestamp() - b[0] < 3 * 3600 else None
+    if a or b:
+        out["water_now"] = {"t": (a or b)[0], "ijb": round(a[1], 1) if a else None, "ms1": round(b[1], 1) if b else None}
+
     # Mislukt het nu, dan de vorige actuele meting houden zolang die minder dan 3 uur oud is.
-    for k in ("wave_now", "wind_now"):
+    for k in ("wave_now", "wind_now", "water_now"):
         if not out[k] and old and old.get(k) and now.timestamp() - old[k]["t"] < 3 * 3600:
             out[k] = old[k]
             print(f"{k}: vorige meting aangehouden", file=sys.stderr)

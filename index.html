@@ -920,6 +920,17 @@ details.more .scroll { padding: 0 8px 8px 0; }
       var ws = lastMeas(D, "hkn_ws", 3), wd = lastMeas(D, "hkn_wd", 3);
       if (ws && wd) { tiles.push(["Wind", compass(wd.v) + " " + Math.round(ws.v) + " kn", kindW(kind(wd.v))]); src.push("wind: Hollandse Kust Noord, uurgemiddelde"); }
     }
+    // Zeewatertemperatuur (Rijkswaterstaat): buitenhaven IJmuiden dicht bij de kust, Munitiestort 1 op zee (~30 km).
+    var tw = D.rws && D.rws.water_now, wk = null, wz = null;
+    if (tw && nowU() - tw.t / 3600 < 3) { wk = tw.ijb; wz = tw.ms1; if (wk != null || wz != null) times.push(hm(tw.t / 3600)); }
+    else { var ta = lastMeas(D, "ijb_tw", 3), tb = lastMeas(D, "ms1_tw", 3); wk = ta ? ta.v : null; wz = tb ? tb.v : null; }
+    if (wk != null) {
+      tiles.push(["Water", nf(wk) + "°", "bij de kust" + (wz != null ? "<br>op zee " + nf(wz) + "°" : "")]);
+      src.push("water: Rijkswaterstaat, buitenhaven IJmuiden" + (wz != null ? " en op zee bij Munitiestort 1 (~30 km)" : ""));
+    } else if (wz != null) {
+      tiles.push(["Water", nf(wz) + "°", "op zee (~30 km)"]);
+      src.push("water: Rijkswaterstaat, Munitiestort 1 (~30 km op zee)");
+    }
     var cw = D.now;
     if (cw && nowU() - cw.time / 3600 < 3 && cw.temperature_2m !== undefined) {
       var sub = [wxText(cw.weather_code)];
@@ -938,7 +949,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
     var box = $("wavebar"), wv = D.rws && D.rws.wave_now, fresh = wv && nowU() - wv.t / 3600 < 3, ten = fresh && wv.h13;
     function g(k, sk) { if (ten && wv[k] !== null && wv[k] !== undefined) return wv[k]; var m = lastMeas(D, sk, 3); return m ? m.v : null; }
     var hmax = g("hmax", "ms2_hmax"), h150 = g("h150", "ms2_h150"), h110 = g("h110", "ms2_h110"), h13 = g("h13", "ms2_h13"), hm0 = g("hm0", "ms2"), hte3 = g("hte3", "ms2_hte3");
-    var tm02 = g("tm02", "ms2_tm02"), t13 = g("t13", "ms2_t13"), tmax = g("tmax", "ms2_tmax"), fp = g("fp", "ms2_fp"), th0 = g("th0", "ms2_th0"), tw = g("tw", "ms2_tw");
+    var tm02 = g("tm02", "ms2_tm02"), t13 = g("t13", "ms2_t13"), tmax = g("tmax", "ms2_tmax"), fp = g("fp", "ms2_fp"), th0 = g("th0", "ms2_th0");
     if (!h13 || !hmax) { box.hidden = true; return; }
     box.hidden = false;
     var t = ten ? wv.t / 3600 : (lastMeas(D, "ms2_h13", 3).u + 1);
@@ -958,7 +969,6 @@ details.more .scroll { padding: 0 8px 8px 0; }
     if (tm02) tiles.push(["Periode", nf(tm02) + " s", "gemiddeld<br>" + per.join("<br>")]);
     if (hte3 !== null && hm0) { var sw = Math.pow(hte3 / hm0, 2) * 100; tiles.push(["Windzee", (sw < 1 ? "> 99" : Math.round(100 - sw)) + "%", "deining " + (sw < 1 ? "< 1" : Math.round(sw)) + "% van de energie"]); }
     if (th0 !== null) tiles.push(["Richting", compass(th0) + " " + Math.round(th0) + "°", "waar de golven vandaan komen"]);
-    if (tw !== null) tiles.push(["Water", nf(tw) + "°", "zeewatertemperatuur"]);
     $("waves-grid").innerHTML = tiles.map(function (x) { return "<div><b>" + x[0] + "</b><span>" + x[1] + "</span><em>" + x[2] + "</em></div>"; }).join("");
     $("waves-src").textContent = "Boei IJmuiden Munitiestort 2, " + (ten ? "10-minutenmeting" : "uurgemiddelde") + " van " + hm(t) + ". Hoogtes uit de losse golven (tijdsdomein); deining is het deel met lange golven (vanaf ongeveer 10 s). ≈ is een schatting: de gemiddelde golf is op zee ongeveer 0,63 keer de hoogste derde. De laagste golf wordt niet gemeten.";
   }
