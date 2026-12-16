@@ -23,18 +23,36 @@ async function getJSON(url, tries = 3) {
   }
 }
 
+const MAX_AGE_C = 11.5 * 3600e3;   // grof raster (ver uitzoomen): twee keer per dag is genoeg
+
 (async () => {
   fs.mkdirSync(outDir, { recursive: true });
-  try {
-    const old = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (old.v === K.VERSION && Date.now() - old.made < MAX_AGE) { console.log("map.json is nog vers (" + Math.round((Date.now() - old.made) / 6e4) + " min), niet opnieuw opgehaald."); return; }
-  } catch (e) { /* nog geen kaart */ }
-  try {
-    const P = await K.build(getJSON);
-    if (P.n < 24) { console.log("Te weinig uren (" + P.n + "), map.json niet bijgewerkt."); return; }
-    fs.writeFileSync(file, JSON.stringify(P));
-    console.log("map.json: " + P.n + " uren, " + Math.round(fs.statSync(file).size / 1024) + " kB");
-  } catch (e) {
-    console.log("Kaart niet gelukt:", e.message, "(vorige map.json blijft staan)");
+  let old = null;
+  try { old = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { /* nog geen kaart */ }
+  const needFine = !old || old.v !== K.VERSION || Date.now() - old.made >= MAX_AGE;
+  const needCoarse = !old || !old.c || Date.now() - old.c.made >= MAX_AGE_C;
+  // Per run hoogstens één van de twee ophalen, zodat de taak niet te lang duurt.
+  if (needFine) {
+    try {
+      const P = await K.build(getJSON);
+      if (P.n < 24) { console.log("Te weinig uren (" + P.n + "), map.json niet bijgewerkt."); return; }
+      if (old && old.c && Date.now() - old.c.made < 36 * 3600e3) P.c = old.c;   // grof raster van een eerdere run houden
+      fs.writeFileSync(file, JSON.stringify(P));
+      console.log("map.json: " + P.n + " uren, " + Math.round(fs.statSync(file).size / 1024) + " kB");
+    } catch (e) {
+      console.log("Kaart niet gelukt:", e.message, "(vorige map.json blijft staan)");
+    }
+  } else if (needCoarse) {
+    try {
+      const c = await K.buildCoarse(getJSON);
+      if (c.n < 24) { console.log("Grof raster: te weinig uren (" + c.n + ")."); return; }
+      old.c = c;
+      fs.writeFileSync(file, JSON.stringify(old));
+      console.log("map.json: grof raster bijgewerkt, " + Math.round(fs.statSync(file).size / 1024) + " kB");
+    } catch (e) {
+      console.log("Grof raster niet gelukt:", e.message, "(vorige blijft staan)");
+    }
+  } else {
+    console.log("map.json is nog vers (" + Math.round((Date.now() - old.made) / 6e4) + " min), niet opnieuw opgehaald.");
   }
 })();

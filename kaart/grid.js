@@ -9,6 +9,8 @@
   // Raster: 51,0–55,0 °N en 1,0–7,0 °O, elke 0,25° (ongeveer 17 × 28 km).
   var G = { lat0: 51.0, lon0: 1.0, d: 0.25, ny: 17, nx: 25 };
   var HOURS = 120;   // 5 dagen vooruit
+  // Grof raster voor ver uitzoomen: 44–64 °N, 10 °W–16 °O, elke 1° (wind en golven, geen stroming).
+  var GC = { lat0: 44.0, lon0: -10.0, d: 1.0, ny: 21, nx: 27 };
   var SPOTS = [
     { id: "zv", name: "Zandvoort", lat: 52.375, lon: 4.525, main: true },
     { id: "ij", name: "IJmuiden", lat: 52.463, lon: 4.555 },
@@ -162,13 +164,47 @@
       u: b64(U), vv: b64(V), wh: b64(WH), wd: b64(WD), wp: b64(WP), cu: C ? b64(CU) : undefined, cv: C ? b64(CV) : undefined, spots: spots };
   }
 
+  // Grof raster (alleen wind en golven), apart ververst omdat het minder vaak hoeft.
+  async function buildCoarse(getJSON, opt) {
+    opt = opt || {};
+    var pause = opt.pause == null ? 12000 : opt.pause, g = GC, pts = points(g);
+    var W = await fetchMany(getJSON, W_URL, pts, "", pause);
+    if (pause) await sleep(pause);
+    var M = await fetchMany(getJSON, M_URL, pts, "", pause);
+    var now = Math.floor(Date.now() / 3600000) * 3600, times = W[0].hourly.time, i0 = times.indexOf(now);
+    if (i0 < 0) i0 = times.findIndex(function (t) { return t >= now; });
+    if (i0 < 0) throw new Error("geen uren vooruit");
+    var t0 = times[i0];
+    function series(json, key, deg) {
+      var tt = json.hourly.time, a = [];
+      for (var k = 0; k < HOURS; k++) { var j = tt.indexOf(t0 + k * 3600); a.push(j < 0 ? null : json.hourly[key][j]); }
+      return fillTime(a, deg);
+    }
+    var n = HOURS, ws0 = series(W[0], "wind_speed_10m");
+    while (n > 0 && ws0[n - 1] == null) n--;
+    var DT = 3, nn = Math.ceil(n / DT), N = pts.length, L = nn * N;   // elke 3 uur: genoeg voor ver uitgezoomd, 3× kleiner
+    var U = new Uint8Array(L), V = new Uint8Array(L), WH = new Uint8Array(L), WD = new Uint8Array(L), WP = new Uint8Array(L);
+    for (var p = 0; p < N; p++) {
+      var ws = series(W[p], "wind_speed_10m"), wd = series(W[p], "wind_direction_10m", true);
+      var h = series(M[p], "wave_height"), d = series(M[p], "wave_direction", true), per = series(M[p], "wave_peak_period");
+      for (var kk = 0; kk < nn; kk++) {
+        var k = kk * DT, o = kk * N + p, u = null, v = null;
+        if (ws[k] != null && wd[k] != null) { var rad = wd[k] * Math.PI / 180; u = -ws[k] * Math.sin(rad); v = -ws[k] * Math.cos(rad); }
+        U[o] = ENC.uv(u); V[o] = ENC.uv(v);
+        WH[o] = ENC.wh(h[k]); WD[o] = ENC.wd(h[k] == null ? null : d[k]); WP[o] = ENC.wp(h[k] == null ? null : per[k]);
+      }
+    }
+    return { made: Date.now(), t0: t0, n: nn, dt: DT, g: g, u: b64(U), vv: b64(V), wh: b64(WH), wd: b64(WD), wp: b64(WP) };
+  }
+
   // Uitpakken naar Float32Arrays (NaN = geen gegevens).
   function decode(P) {
     function f(s, dec) { var u = unb64(s), a = new Float32Array(u.length); for (var i = 0; i < u.length; i++) a[i] = dec(u[i]); return a; }
     return { t0: P.t0, n: P.n, g: P.g, made: P.made, src: P.src, spots: P.spots,
       u: f(P.u, DEC.uv), v: f(P.vv, DEC.uv), wh: f(P.wh, DEC.wh), wd: f(P.wd, DEC.wd), wp: f(P.wp, DEC.wp),
-      cu: P.cu ? f(P.cu, DEC.cur) : null, cv: P.cv ? f(P.cv, DEC.cur) : null };
+      cu: P.cu ? f(P.cu, DEC.cur) : null, cv: P.cv ? f(P.cv, DEC.cur) : null,
+      c: P.c ? { t0: P.c.t0, n: P.c.n, dt: P.c.dt || 1, g: P.c.g, made: P.c.made, u: f(P.c.u, DEC.uv), v: f(P.c.vv, DEC.uv), wh: f(P.c.wh, DEC.wh), wd: f(P.c.wd, DEC.wd), wp: f(P.c.wp, DEC.wp) } : null };
   }
 
-  return { G: G, SPOTS: SPOTS, HOURS: HOURS, VERSION: VERSION, build: build, decode: decode, points: points };
+  return { G: G, SPOTS: SPOTS, HOURS: HOURS, VERSION: VERSION, GC: GC, build: build, buildCoarse: buildCoarse, decode: decode, points: points };
 });

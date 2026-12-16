@@ -14,7 +14,7 @@
     wind: { unit: "kn", max: 50, ticks: [0, 5, 10, 15, 20, 30, 40, 50],
       stops: [[0, "#3c4f9e"], [5, "#3a86c0"], [10, "#3fb08e"], [15, "#87cc4f"], [20, "#e8cf3c"], [25, "#f2952c"], [30, "#d9453a"], [40, "#a6267f"], [50, "#e6a6e4"]] }
   };
-  var LVL = { zv: 6, dh: 6, sc: 6, ep: 6, k13: 6, eg: 8, nw: 8, hh: 8, ij: 9, wz: 9, pe: 9 };
+  var LVL = { zv: 4, dh: 6, sc: 6, ep: 6, k13: 6, eg: 8, nw: 8, hh: 8, ij: 9, wz: 9, pe: 9 };
 
   var D = null;          // uitgepakte kaartgegevens
   var WF = null;         // golfhoogte, aan de kust een rasterpunt doorgetrokken (voor de kleur)
@@ -42,8 +42,8 @@
   });
 
   // ---------- Kaart ----------
-  var map = L.map("map", { zoomControl: false, attributionControl: true, minZoom: 6, maxZoom: 11, worldCopyJump: false,
-    maxBounds: [[49.8, -0.5], [56.2, 9.0]], maxBoundsViscosity: 0.8 }).setView([52.55, 4.0], window.innerWidth < 600 ? 7 : 8);
+  var map = L.map("map", { zoomControl: false, attributionControl: true, minZoom: 4, maxZoom: 11, worldCopyJump: false,
+    maxBounds: [[40.0, -16.0], [67.0, 22.0]], maxBoundsViscosity: 0.8 }).setView([52.55, 4.0], window.innerWidth < 600 ? 7 : 8);
   L.control.zoom({ position: "topright" }).addTo(map);
   map.createPane("veld").style.zIndex = 300;
   map.createPane("labels").style.zIndex = 450;
@@ -76,14 +76,24 @@
 
   // ---------- Bemonsteren ----------
   // Waarde op (lat, lon) op tijd t (uren, met fractie). Ontbrekende hoekpunten tellen niet mee.
+  // Buiten het fijne raster het grove raster (ver uitzoomen), met zijn eigen begintijd.
   function sample(arr, lat, lon, t) {
     var g = D.g, fy = (lat - g.lat0) / g.d, fx = (lon - g.lon0) / g.d;
+    if (fy < 0 || fx < 0 || fy > g.ny - 1 || fx > g.nx - 1) {
+      var ca = COARSE.get(arr);
+      return ca ? sampleG(D.c, ca, lat, lon, (t + (D.t0 - D.c.t0) / 3600) / D.c.dt) : NaN;
+    }
+    return sampleG(D, arr, lat, lon, t);
+  }
+  function sampleG(G, arr, lat, lon, t) {
+    var g = G.g, fy = (lat - g.lat0) / g.d, fx = (lon - g.lon0) / g.d;
     if (fy < 0 || fx < 0 || fy > g.ny - 1 || fx > g.nx - 1) return NaN;
     var iy = Math.min(Math.floor(fy), g.ny - 2), ix = Math.min(Math.floor(fx), g.nx - 2), dy = fy - iy, dx = fx - ix;
-    var k0 = Math.max(0, Math.min(D.n - 1, Math.floor(t))), k1 = Math.min(D.n - 1, k0 + 1), dt = Math.max(0, Math.min(1, t - k0));
+    var k0 = Math.max(0, Math.min(G.n - 1, Math.floor(t))), k1 = Math.min(G.n - 1, k0 + 1), dt = Math.max(0, Math.min(1, t - k0));
     var N = g.nx * g.ny, b = iy * g.nx + ix;
     return lerpT(arr, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt);
   }
+  var COARSE = new Map();   // veld in het fijne raster -> zelfde veld in het grove raster
   function bil(arr, o, nx, dx, dy) {
     var a = arr[o], b = arr[o + 1], c = arr[o + nx], d = arr[o + nx + 1];
     var wa = (1 - dx) * (1 - dy), wb = dx * (1 - dy), wc = (1 - dx) * dy, wd = dx * dy, s = 0, w = 0;
@@ -99,11 +109,12 @@
     return a + (b - a) * dt;
   }
   // Golfhoogte een rasterpunt de kust in doortrekken, zodat de kleur tot aan de kustlijn loopt (land wordt daarna weggeknipt).
-  function extendWaves(arr) {
-    var g = D.g, N = g.nx * g.ny, out = new Float32Array(arr || D.wh);
+  function extendWaves(arr, G) {
+    G = G || D;
+    var g = G.g, N = g.nx * g.ny, out = new Float32Array(arr || D.wh);
     for (var pass = 0; pass < 2; pass++) {
       var src = new Float32Array(out);
-      for (var k = 0; k < D.n; k++) for (var iy = 0; iy < g.ny; iy++) for (var ix = 0; ix < g.nx; ix++) {
+      for (var k = 0; k < G.n; k++) for (var iy = 0; iy < g.ny; iy++) for (var ix = 0; ix < g.nx; ix++) {
         var o = k * N + iy * g.nx + ix; if (src[o] === src[o]) continue;
         var s = 0, c = 0;
         for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) {
@@ -126,11 +137,22 @@
     for (var y = 0; y < oh; y++) fys[y] = (rowLat[Math.min(H, y * SC + 1)] - g.lat0) / g.d;
     var alpha = layer === "wind" ? 190 : 215;
     for (y = 0; y < oh; y++) {
-      var fy = fys[y]; if (fy < 0 || fy > g.ny - 1) continue;
-      var iy = Math.min(Math.floor(fy), g.ny - 2), dy = fy - iy;
+      var fy = fys[y], rowIn = fy >= 0 && fy <= g.ny - 1;
+      if (!rowIn && !D.c) continue;
+      var iy = Math.min(Math.max(0, Math.floor(fy)), g.ny - 2), dy = fy - iy;
       for (x = 0; x < ow; x++) {
-        var fx = fxs[x]; if (fx < 0 || fx > g.nx - 1) continue;
-        var ix = Math.min(Math.floor(fx), g.nx - 2), dx = fx - ix, b = iy * g.nx + ix, v;
+        var fx = fxs[x], v;
+        if (!rowIn || fx < 0 || fx > g.nx - 1) {   // buiten het fijne raster: grof raster
+          if (!D.c || layer === "current") continue;
+          var la = rowLat[Math.min(H, y * SC + 1)], lo = colLon[Math.min(W, x * SC + 1)];
+          if (layer === "waves") v = sample(WF, la, lo, tf);
+          else { var u2 = sample(D.u, la, lo, tf), w2 = sample(D.v, la, lo, tf); v = Math.sqrt(u2 * u2 + w2 * w2); }
+          if (v !== v) continue;
+          var i2 = Math.min(511, Math.max(0, Math.round(Math.sqrt(Math.max(0, v) / S.max) * 511))) * 3, p2 = (y * ow + x) * 4;
+          px[p2] = lut[i2]; px[p2 + 1] = lut[i2 + 1]; px[p2 + 2] = lut[i2 + 2]; px[p2 + 3] = alpha;
+          continue;
+        }
+        var ix = Math.min(Math.floor(fx), g.nx - 2), dx = fx - ix, b = iy * g.nx + ix;
         if (layer === "waves") v = lerpT(WF, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt);
         else if (layer === "current") { var cu = lerpT(CUF, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt), cv = lerpT(CVF, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt); v = Math.sqrt(cu * cu + cv * cv); }
         else { var u = lerpT(D.u, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt), w = lerpT(D.v, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt); v = Math.sqrt(u * u + w * w); }
@@ -148,7 +170,9 @@
       fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!landPath) landPath = makeLandPath();
       if (layer !== "wind") { fctx.globalCompositeOperation = "destination-out"; fctx.fill(landPath, "evenodd"); fctx.globalCompositeOperation = "source-over"; }
-      fctx.strokeStyle = "rgba(255,255,255,0.45)"; fctx.lineWidth = 1; fctx.stroke(landPath);
+      var bg = (D.c && D.c.g) || D.g, a = map.latLngToContainerPoint([bg.lat0, bg.lon0]), b = map.latLngToContainerPoint([bg.lat0 + (bg.ny - 1) * bg.d, bg.lon0 + (bg.nx - 1) * bg.d]);
+      fctx.save(); fctx.beginPath(); fctx.rect(Math.min(a.x, b.x) + 2, Math.min(a.y, b.y) + 2, Math.abs(b.x - a.x) - 4, Math.abs(b.y - a.y) - 4); fctx.clip();
+      fctx.strokeStyle = "rgba(255,255,255,0.45)"; fctx.lineWidth = 1; fctx.stroke(landPath); fctx.restore();
     }
   }
   function makeLandPath() {
@@ -342,7 +366,7 @@
     if (!R || !D) return;
     var u = hourU(tf), z = map.getZoom();
     buoyMarkers.forEach(function (m) {
-      var b = m.buoy, show = showBuoys && (z >= 7 || b.main || !b.windOnly) && !(b.windOnly && z < 9);
+      var b = m.buoy, show = showBuoys && (z >= 7 || b.main || !b.windOnly) && !(b.windOnly && z < 9) && (z >= 6 || b.main);
       if (!show) { if (map.hasLayer(m)) map.removeLayer(m); return; }
       if (!map.hasLayer(m)) m.addTo(map);
       var v = buoyAt(b, u), el = m.getElement(); if (!el) return;
@@ -447,6 +471,8 @@
   function getJSON(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function start(P, fromApp) {
     D = KGRID.decode(P); WF = extendWaves();
+    COARSE = new Map();
+    if (D.c) { [["u", D.u], ["v", D.v], ["wh", D.wh], ["wp", D.wp]].forEach(function (x) { COARSE.set(x[1], D.c[x[0]]); }); COARSE.set(WF, extendWaves(D.c.wh, D.c)); }
     if (D.cu) { CUF = extendWaves(D.cu); CVF = extendWaves(D.cv); }
     else { var cb = document.querySelector('[data-layer="current"]'); if (cb) cb.hidden = true; }
     $("msg").hidden = true;
