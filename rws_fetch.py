@@ -46,6 +46,8 @@ SERIES = [
     # Zeewatertemperatuur: Munitiestort 2 meet die niet. Buitenhaven IJmuiden (dicht bij de kust) en Munitiestort 1 (~30 km op zee).
     ("ijb_tw", "ijmuiden.buitenhaven", "T", "oC", "OW"),
     ("ms1_tw", "ijmuiden.munitiestort.1", "T", "oC", "OW"),
+    # Luchttemperatuur gemeten op Hollandse Kust Noord (~20 km op zee), voor het daggrafiekje onder de tegel Weer.
+    ("hkn_ta", "hollandsekust.noord.alpha", "T", "oC", "LT"),
     ("hkw_tm10", "hollandsekust.west.alpha", "Tm-10", "s", "OW"),
     ("hkw_tm02", "hollandsekust.west.alpha", "Tm02", "s", "OW"),
     ("k14_tm10", "k14", "Tm-10", "s", "OW"),
@@ -212,7 +214,7 @@ def main(path):
     old = load_old(path)
     out = {"generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "start": start_u, "hours": HOURS, "s": {}}
     # Elk kwartier alleen de laatste 6 uur ophalen en aanvullen; de volledige 8 dagen eens per dag (rond 04:00 UTC) of zonder oud bestand.
-    full = not old or not old.get("s") or "ijm_wg" not in old["s"] or (now.hour == 4 and now.minute < 20)
+    full = not old or not old.get("s") or "ijm_wg" not in old["s"] or "hkn_ta" not in old["s"] or (now.hour == 4 and now.minute < 20)
     begin = (start_hour - timedelta(minutes=5)) if full else (now - timedelta(hours=6))
     end = now
     print(f"{'volledig (8 dagen)' if full else 'aanvullen (6 uur)'}", file=sys.stderr)

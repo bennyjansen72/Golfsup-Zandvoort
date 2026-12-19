@@ -161,6 +161,17 @@ thead th.flash { color: #FFE27A; background: rgba(14, 107, 140, 0.85); border-ra
 .nowbar-grid em { display: block; font-style: normal; font-size: 11.5px; opacity: 0.85; line-height: 1.3; }
 .nowbar-grid em i.gust { font-style: normal; font-weight: 700; font-size: 14px; }
 .nowbar-src { margin: 8px 0 0; font-size: 11.5px; opacity: 0.8; }
+#now-grid div[data-k] { cursor: pointer; position: relative; -webkit-tap-highlight-color: transparent; }
+#now-grid div[data-k]::after { content: "▾"; position: absolute; top: 6px; right: 9px; font-size: 11px; opacity: 0.6; }
+#now-grid div[data-k]:hover { background: rgba(255, 255, 255, 0.16); }
+#now-grid div.on { background: rgba(255, 226, 122, 0.18); border-color: rgba(255, 226, 122, 0.7); }
+#now-grid div.on::after { content: "▴"; opacity: 0.9; }
+.nchart { margin-top: 10px; background: rgba(8, 30, 44, 0.42); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 10px 10px 8px; }
+.nchart h3 { margin: 0 0 2px; font-size: 13px; font-weight: 700; }
+.nchart p { margin: 0; font-size: 11.5px; opacity: 0.85; line-height: 1.35; }
+.nchart svg { display: block; width: 100%; height: auto; margin: 6px 0 4px; overflow: visible; }
+.nchart .lg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; opacity: 0.9; }
+.nchart .lg i { display: inline-block; width: 16px; border-top: 2.5px solid; vertical-align: middle; margin-right: 5px; }
 .wb-bars { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }
 .wb-row { display: grid; grid-template-columns: 118px 1fr 62px; align-items: center; gap: 8px; font-size: 12.5px; }
 .wb-row b { font-weight: 600; line-height: 1.15; }
@@ -333,6 +344,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
   <section class="nowbar" id="nowbar" aria-labelledby="h-now" hidden>
     <div class="nowbar-head"><h2 id="h-now">Nu gemeten</h2><span id="now-time"></span></div>
     <div class="nowbar-grid" id="now-grid"></div>
+    <div class="nchart" id="now-chart" hidden></div>
     <p class="nowbar-src" id="now-src"></p>
   </section>
 
@@ -934,45 +946,174 @@ details.more .scroll { padding: 0 8px 8px 0; }
     function dirLine() { return md ? "<br>deining " + dirTxt(md.deg) + " · " + md.name.replace("boei ", "") : "<br>richting niet gemeten"; }
     function dirSrc() { src.push(md ? "golfrichting: Munitiestort 2 meet geen richting; deining (10–33 s) gemeten bij " + md.name + " (" + hm(md.u + 1) + ")" : "golfrichting: geen boei met richting beschikbaar"); }
     if (wv && nowU() - wv.t / 3600 < 3 && wv.hm0) {
-      tiles.push(["Golf", nf(wv.hm0 / 100) + " m", (wv.tm10 ? "periode " + nf(wv.tm10) + " s" : "") + (wv.tm02 ? "<br>gem. " + nf(wv.tm02) + " s" : "") + dirLine()]);
+      tiles.push(["Golf", nf(wv.hm0 / 100) + " m", (wv.tm10 ? "periode " + nf(wv.tm10) + " s" : "") + (wv.tm02 ? "<br>gem. " + nf(wv.tm02) + " s" : "") + dirLine(), "golf"]);
       times.push(hm(wv.t / 3600)); src.push("golven: boei IJmuiden Munitiestort 2 (" + hm(wv.t / 3600) + ")"); dirSrc();
     } else {
       var mh = lastMeas(D, "ms2", 3), mt = lastMeas(D, "ms2_tm10", 3) || lastMeas(D, "ms2_tm02", 3);
-      if (mh) { tiles.push(["Golf", nf(mh.v / 100) + " m", (mt ? "periode " + nf(mt.v) + " s" : "") + dirLine()]); times.push(hm(mh.u + 1)); src.push("golven: boei IJmuiden Munitiestort 2, uurgemiddelde"); dirSrc(); }
+      if (mh) { tiles.push(["Golf", nf(mh.v / 100) + " m", (mt ? "periode " + nf(mt.v) + " s" : "") + dirLine(), "golf"]); times.push(hm(mh.u + 1)); src.push("golven: boei IJmuiden Munitiestort 2, uurgemiddelde"); dirSrc(); }
     }
     if (wn && nowU() - wn.t / 3600 < 3) {
       // Windstoten (Rijkswaterstaat): hoogste 3-secondenstoot in dezelfde 10 minuten, en de hoogste van het afgelopen uur.
       var gu = wn.gust != null ? "stoten <i class='gust'>" + Math.round(wn.gust) + " kn</i>" + (wn.gust1h != null && Math.round(wn.gust1h) > Math.round(wn.gust) ? "<br>uur max " + Math.round(wn.gust1h) + " kn" : "") + "<br>" : "";
-      tiles.push(["Wind", compass(wn.deg) + " " + Math.round(wn.kn) + " kn", gu + kindW(kind(wn.deg))]);
+      tiles.push(["Wind", compass(wn.deg) + " " + Math.round(wn.kn) + " kn", gu + kindW(kind(wn.deg)), "wind"]);
       src.push("wind: " + (wn.name === "IJmuiden havenhoofd" ? "pier IJmuiden" : wn.name) + " (" + hm(wn.t / 3600) + "), gemiddelde over 10 minuten" + (wn.gust != null ? "; stoten = hoogste windstoot (3 seconden) in die 10 minuten" : ""));
     } else {
       var ws = lastMeas(D, "hkn_ws", 3), wd = lastMeas(D, "hkn_wd", 3);
       var wg = lastMeas(D, "hkn_wg", 3);
-      if (ws && wd) { tiles.push(["Wind", compass(wd.v) + " " + Math.round(ws.v) + " kn", (wg ? "stoten <i class='gust'>" + Math.round(wg.v) + " kn</i><br>" : "") + kindW(kind(wd.v))]); src.push("wind: Hollandse Kust Noord, uurgemiddelde" + (wg ? "; stoten = hoogste windstoot van dat uur" : "")); }
+      if (ws && wd) { tiles.push(["Wind", compass(wd.v) + " " + Math.round(ws.v) + " kn", (wg ? "stoten <i class='gust'>" + Math.round(wg.v) + " kn</i><br>" : "") + kindW(kind(wd.v)), "wind"]); src.push("wind: Hollandse Kust Noord, uurgemiddelde" + (wg ? "; stoten = hoogste windstoot van dat uur" : "")); }
     }
     // Zeewatertemperatuur (Rijkswaterstaat): buitenhaven IJmuiden dicht bij de kust, Munitiestort 1 op zee (~30 km).
     var tw = D.rws && D.rws.water_now, wk = null, wz = null;
     if (tw && nowU() - tw.t / 3600 < 3) { wk = tw.ijb; wz = tw.ms1; if (wk != null || wz != null) times.push(hm(tw.t / 3600)); }
     else { var ta = lastMeas(D, "ijb_tw", 3), tb = lastMeas(D, "ms1_tw", 3); wk = ta ? ta.v : null; wz = tb ? tb.v : null; }
     if (wk != null) {
-      tiles.push(["Water", nf(wk) + "°", "bij de kust" + (wz != null ? "<br>op zee " + nf(wz) + "°" : "")]);
+      tiles.push(["Water", nf(wk) + "°", "bij de kust" + (wz != null ? "<br>op zee " + nf(wz) + "°" : ""), "water"]);
       src.push("water: Rijkswaterstaat, buitenhaven IJmuiden" + (wz != null ? " en op zee bij Munitiestort 1 (~30 km)" : ""));
     } else if (wz != null) {
-      tiles.push(["Water", nf(wz) + "°", "op zee (~30 km)"]);
+      tiles.push(["Water", nf(wz) + "°", "op zee (~30 km)", "water"]);
       src.push("water: Rijkswaterstaat, Munitiestort 1 (~30 km op zee)");
     }
     var cw = D.now;
     if (cw && nowU() - cw.time / 3600 < 3 && cw.temperature_2m !== undefined) {
       var sub = [wxText(cw.weather_code)];
       if (cw.apparent_temperature !== undefined) sub.push("gevoel " + tmp(cw.apparent_temperature));
-      tiles.push(["Weer", wxIcon(cw.weather_code, cw.is_day) + " " + tmp(cw.temperature_2m), sub.filter(Boolean).join("<br>")]);
+      tiles.push(["Weer", wxIcon(cw.weather_code, cw.is_day) + " " + tmp(cw.temperature_2m), sub.filter(Boolean).join("<br>"), "weer"]);
       src.push("weer: Open-Meteo, actuele modelwaarde voor Zandvoort (" + hm(cw.time / 3600) + "), geen meting");
     }
     box.hidden = !tiles.length;
     if (!tiles.length) return;
     $("now-time").textContent = times.length ? times[0] : "";
-    $("now-grid").innerHTML = tiles.map(function (x) { return "<div><b>" + x[0] + "</b><span>" + x[1] + "</span><em>" + x[2] + "</em></div>"; }).join("");
+    $("now-grid").innerHTML = tiles.map(function (x) { return "<div data-k='" + x[3] + "' role='button' tabindex='0' aria-expanded='false' title='Tik voor een grafiekje'><b>" + x[0] + "</b><span>" + x[1] + "</span><em>" + x[2] + "</em></div>"; }).join("");
+    renderNowChart();
     $("now-src").textContent = "Meest recente 10-minutenmeting. " + src.join(" · ").replace(/^./, function (c) { return c.toUpperCase(); }) + ".";
+  }
+  // ---------- Grafiekjes onder Nu gemeten (tik op een tegel) ----------
+  // Golf en wind: gemeten uurwaarden van vandaag; Water: zeewatertemperatuur van de laatste 2 maanden (watertemp.json);
+  // Weer: luchttemperatuur van vandaag, gemeten op zee (Hollandse Kust Noord) naast het model voor Zandvoort.
+  var WT_URL = "https://raw.githubusercontent.com/bennyjansen72/Golfsup-Zandvoort/data/watertemp.json", WT = null, WTload = null;
+  S.nowK = null;
+  (function () {
+    var g = $("now-grid");
+    function pick(e) {
+      var t = e.target.closest ? e.target.closest("div[data-k]") : null;
+      if (!t) return;
+      if (e.type === "keydown") { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); }
+      S.nowK = S.nowK === t.getAttribute("data-k") ? null : t.getAttribute("data-k");
+      renderNowChart();
+    }
+    g.addEventListener("click", pick);
+    g.addEventListener("keydown", pick);
+  })();
+  function dayStart() { var u = Math.floor(nowU()); return u - local(u).h; }
+  function hh(u) { if (Math.abs(u % 1 - 0.5) < 1e-6) u = Math.floor(u); var l = local(u); return (l.h < 10 ? "0" : "") + l.h + ":" + (l.m < 10 ? "0" : "") + l.m; }
+  // Gemeten uurwaarden (uurgemiddelde over u..u+1, getekend midden in het uur) vanaf u0.
+  function measPts(k, u0, f) {
+    var o = (D.meas || {})[k] || {}, out = [];
+    Object.keys(o).map(Number).sort(function (a, b) { return a - b; }).forEach(function (u) { if (u >= u0) out.push([u + 0.5, f ? f(o[u]) : o[u]]); });
+    return out;
+  }
+  function ext(pts, max) { var b = null; pts.forEach(function (p) { if (!b || (max ? p[1] > b[1] : p[1] < b[1])) b = p; }); return b; }
+  // Eenvoudige lijngrafiek in SVG. o: x0, x1, y0, y1, ystep, yf (labeltekst), xt ([x, label]), ser ([{p, c, w, d, o}]), refs ([{y, c, t}]), now, arrows ([x, graden])
+  function nchart(o) {
+    var W = 340, H = 168, l = 32, r = 8, t = o.arrows ? 22 : 8, b = 20;
+    function X(x) { return l + (x - o.x0) / (o.x1 - o.x0) * (W - l - r); }
+    function Y(y) { return t + (H - t - b) * (1 - (y - o.y0) / (o.y1 - o.y0)); }
+    var g = "";
+    for (var y = o.y0; y <= o.y1 + 1e-9; y += o.ystep) g += "<line x1='" + l + "' x2='" + (W - r) + "' y1='" + Y(y) + "' y2='" + Y(y) + "' stroke='rgba(255,255,255,0.14)'/><text x='" + (l - 5) + "' y='" + (Y(y) + 3.5) + "' text-anchor='end' font-size='10' fill='rgba(244,251,253,0.75)'>" + o.yf(y) + "</text>";
+    o.xt.forEach(function (x) { g += "<line x1='" + X(x[0]) + "' x2='" + X(x[0]) + "' y1='" + t + "' y2='" + (H - b) + "' stroke='rgba(255,255,255,0.07)'/><text x='" + X(x[0]) + "' y='" + (H - 5) + "' text-anchor='middle' font-size='10' fill='rgba(244,251,253,0.75)'>" + x[1] + "</text>"; });
+    (o.refs || []).forEach(function (q) { if (q.y > o.y0 && q.y < o.y1) g += "<line x1='" + l + "' x2='" + (W - r) + "' y1='" + Y(q.y) + "' y2='" + Y(q.y) + "' stroke='" + q.c + "' stroke-dasharray='4 4' stroke-width='1.2'/><text x='" + (W - r - 2) + "' y='" + (Y(q.y) - 3) + "' text-anchor='end' font-size='9.5' fill='" + q.c + "'>" + q.t + "</text>"; });
+    if (o.now !== undefined && o.now > o.x0 && o.now < o.x1) g += "<line x1='" + X(o.now) + "' x2='" + X(o.now) + "' y1='" + t + "' y2='" + (H - b) + "' stroke='rgba(255,255,255,0.55)' stroke-dasharray='2 3'/><text x='" + X(o.now) + "' y='" + (t - 2 + (o.arrows ? -12 : 0) + 8) + "' text-anchor='middle' font-size='9' fill='rgba(244,251,253,0.85)'>" + (o.arrows ? "" : "nu") + "</text>";
+    o.ser.forEach(function (s) {
+      // Een gat van meer dan 3 uur in de metingen niet doortrekken.
+      var seg = [], cur = [];
+      s.p.forEach(function (p, i) { if (i && p[0] - s.p[i - 1][0] > (s.gap || 3)) { seg.push(cur); cur = []; } cur.push(X(p[0]).toFixed(1) + "," + Y(Math.max(o.y0, Math.min(o.y1, p[1]))).toFixed(1)); });
+      seg.push(cur);
+      seg.forEach(function (c) { if (c.length === 1) g += "<circle cx='" + c[0].split(",")[0] + "' cy='" + c[0].split(",")[1] + "' r='2.2' fill='" + s.c + "'/>"; else if (c.length) g += "<polyline fill='none' stroke='" + s.c + "' stroke-width='" + (s.w || 2) + "' stroke-linejoin='round' stroke-linecap='round'" + (s.d ? " stroke-dasharray='" + s.d + "'" : "") + (s.o ? " opacity='" + s.o + "'" : "") + " points='" + c.join(" ") + "'/>"; });
+    });
+    (o.arrows || []).forEach(function (a) { g += "<g transform='translate(" + X(a[0]).toFixed(1) + " 10) rotate(" + Math.round(a[1]) + ")'><path d='M0,-6 L0,5 M-3.2,1.5 L0,5.5 L3.2,1.5' stroke='#F4FBFD' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></g>"; });
+    return "<svg viewBox='0 0 " + W + " " + H + "' role='img' aria-label='" + esc(o.label || "grafiek") + "'>" + g + "</svg>";
+  }
+  function legend(items) { return "<div class='lg'>" + items.map(function (x) { return "<span><i style='border-top-color:" + x[1] + (x[2] ? ";border-top-style:dashed" : "") + "'></i>" + x[0] + "</span>"; }).join("") + "</div>"; }
+  function dayTicks(u0) { var t = []; for (var h = 0; h <= 24; h += 3) t.push([u0 + h, (h < 10 ? "0" : "") + h + "u"]); return t; }
+  function niceMax(v, step) { return Math.max(step, Math.ceil(v / step - 1e-9) * step); }
+
+  function chartGolf() {
+    var u0 = dayStart(), span = "vandaag", wv = D.rws && D.rws.wave_now;
+    var hm0 = measPts("ms2", u0, function (v) { return v / 100; }), hmx = measPts("ms2_hmax", u0, function (v) { return v / 100; });
+    if (hm0.length < 3) { u0 = Math.floor(nowU()) - 23; span = "laatste 24 uur"; hm0 = measPts("ms2", u0, function (v) { return v / 100; }); hmx = measPts("ms2_hmax", u0, function (v) { return v / 100; }); }
+    // De laatste 10-minutenmeting erachter, als die nieuwer is dan het laatste uur.
+    if (wv && wv.hm0 && wv.t / 3600 > u0 && (!hm0.length || wv.t / 3600 > hm0[hm0.length - 1][0])) { hm0.push([wv.t / 3600, wv.hm0 / 100]); if (wv.hmax) hmx.push([wv.t / 3600, wv.hmax / 100]); }
+    if (!hm0.length) return "<p>Vandaag nog geen golfmetingen van Munitiestort 2.</p>";
+    var L = limits(), mx = ext(hm0, true), mn = ext(hm0, false), top = niceMax(Math.max(mx[1], ext(hmx, true) ? ext(hmx, true)[1] : 0, L.wave + 0.2), 0.5);
+    var x1 = u0 + 24;
+    return "<h3>Golfhoogte " + span + "</h3><p>Hoogste " + nf(mx[1]) + " m (" + hh(mx[0]) + "), laagste " + nf(mn[1]) + " m (" + hh(mn[0]) + ").</p>" +
+      nchart({ x0: u0, x1: x1, y0: 0, y1: top, ystep: top > 2.5 ? 1 : 0.5, yf: function (y) { return nf(y) + " m"; }, xt: dayTicks(u0), now: nowU(), label: "Golfhoogte " + span,
+        refs: [{ y: L.wave, c: "#7CE0A0", t: "alertgrens " + nf(L.wave) + " m" }],
+        ser: [{ p: hmx, c: "#A9B8FF", w: 1.4, o: 0.8 }, { p: hm0, c: "#FFE27A", w: 2.6 }] }) +
+      legend([["golfhoogte (Hm0)", "#FFE27A"], ["hoogste golf (Hmax)", "#A9B8FF"]]) +
+      "<p>Uurgemiddelden van boei IJmuiden Munitiestort 2 (Rijkswaterstaat), de laatste stip is de nieuwste 10-minutenmeting.</p>";
+  }
+  function chartWind() {
+    var u0 = dayStart(), pier = Object.keys((D.meas || {}).ijm_ws || {}).length > 0, k = pier ? "ijm" : "hkn", wn = D.rws && D.rws.wind_now;
+    var ws = measPts(k + "_ws", u0), wg = measPts(k + "_wg", u0), wd = measPts(k + "_wd", u0), span = "vandaag";
+    if (ws.length < 3) { u0 = Math.floor(nowU()) - 23; span = "laatste 24 uur"; ws = measPts(k + "_ws", u0); wg = measPts(k + "_wg", u0); wd = measPts(k + "_wd", u0); }
+    if (pier && wn && wn.t / 3600 > u0 && (!ws.length || wn.t / 3600 > ws[ws.length - 1][0])) { ws.push([wn.t / 3600, wn.kn]); if (wn.gust != null) wg.push([wn.t / 3600, wn.gust]); }
+    if (!ws.length) return "<p>Vandaag nog geen windmetingen.</p>";
+    var mx = ext(ws, true), gx = ext(wg, true), top = niceMax(Math.max(mx[1], gx ? gx[1] : 0) + 2, 10);
+    var arrows = wd.filter(function (p) { return Math.floor(p[0]) % 2 === 0; }).map(function (p) { return [p[0], p[1]]; });
+    return "<h3>Wind " + span + "</h3><p>Hardst gemiddeld " + Math.round(mx[1]) + " kn (" + hh(mx[0]) + ")" + (gx ? ", hoogste stoot " + Math.round(gx[1]) + " kn (" + hh(gx[0]) + ")" : "") + ".</p>" +
+      nchart({ x0: u0, x1: u0 + 24, y0: 0, y1: top, ystep: top > 40 ? 10 : 5, yf: function (y) { return y + " kn"; }, xt: dayTicks(u0), now: nowU(), arrows: arrows, label: "Wind " + span,
+        ser: [{ p: wg, c: "#FF9F6B", w: 1.5, d: "3 3" }, { p: ws, c: "#7FD3E8", w: 2.6 }] }) +
+      legend([["gemiddelde wind", "#7FD3E8"], ["windstoten (hoogste per uur)", "#FF9F6B", 1]]) +
+      "<p>Gemeten " + (pier ? "op de pier van IJmuiden" : "bij Hollandse Kust Noord") + " (Rijkswaterstaat). Pijltjes bovenin: waar de wind naartoe waait, om de 2 uur.</p>";
+  }
+  function chartWater() {
+    if (!WT) {
+      if (!WTload) WTload = getJSON(WT_URL + "?t=" + Math.floor(Date.now() / 6e5)).then(function (j) { WT = j; }, function () { WT = false; }).then(function () { if (S.nowK === "water") renderNowChart(); });
+      if (WT === null) return "<p>Watertemperatuur van de afgelopen 2 maanden ophalen…</p>";
+    }
+    var A, start, note = "";
+    if (WT && WT.s) { A = WT.s; start = WT.start; }
+    else { var rs = (D.rws && D.rws.s) || {}; A = { ijb: rs.ijb_tw, ms1: rs.ms1_tw }; start = D.rws ? D.rws.start : 0; note = " Het archief van 2 maanden is (nog) niet beschikbaar; dit zijn de laatste 8 dagen."; }
+    function pts(a) { var o = []; (a || []).forEach(function (v, i) { if (v !== null && v !== undefined) o.push([start + i + 0.5, v]); }); return o; }
+    var pk = pts(A.ijb), pz = pts(A.ms1), all = pk.concat(pz);
+    if (!all.length) return "<p>Geen metingen van de zeewatertemperatuur.</p>";
+    var lo = Math.floor(ext(all, false)[1] - 0.5), hi = Math.ceil(ext(all, true)[1] + 0.5), x0 = start, x1 = Math.ceil(nowU());
+    var xt = [];
+    // Elke lokale middernacht (zomer-/wintertijd: na 24 uur zo nodig een uur bijsturen); labels op de 1e en 15e.
+    for (var u = x0 - local(x0).h; u <= x1; u += 24) { var l = local(u); if (l.h) { u += l.h > 12 ? 24 - l.h : -l.h; l = local(u); } if (u >= x0 && (l.dm === 1 || l.dm === 15)) xt.push([u, l.dm + " " + MON[l.mo].slice(0, 3)]); }
+    function first(p) { return p.length ? p[0] : null; }
+    var f = first(pk), z = pk[pk.length - 1], sum = "";
+    if (f && z) sum = "Bij de kust van " + nf(f[1]) + "° op " + dayShort(local(Math.floor(f[0])).day) + " naar " + nf(z[1]) + "° nu (" + (z[1] - f[1] > 0 ? "+" : "") + nf(z[1] - f[1]) + "°).";
+    var span = Math.round((x1 - x0) / 24);
+    return "<h3>Zeewatertemperatuur, laatste " + (span > 40 ? "2 maanden" : span + " dagen") + "</h3><p>" + sum + note + "</p>" +
+      nchart({ x0: x0, x1: x1, y0: lo, y1: hi, ystep: hi - lo > 8 ? 2 : 1, yf: function (y) { return y + "°"; }, xt: xt, label: "Zeewatertemperatuur",
+        ser: [{ p: pz, c: "#FFE27A", w: 1.6, d: "4 3", gap: 6 }, { p: pk, c: "#7FD3E8", w: 1.8, gap: 6 }] }) +
+      legend([["bij de kust (buitenhaven IJmuiden)", "#7FD3E8"], ["op zee (Munitiestort 1, ~30 km)", "#FFE27A", 1]]) +
+      "<p>Uurgemiddelden gemeten door Rijkswaterstaat. In de buitenhaven schommelt het water mee met het getij.</p>";
+  }
+  function chartWeer() {
+    var u0 = dayStart(), ta = measPts("hkn_ta", u0), mod = [];
+    for (var u = u0; u <= u0 + 24; u++) { var k = D.KL && D.KL[u], t = k && k.t !== undefined ? k.t : (D.M && D.M.ECMWF && D.M.ECMWF.t ? D.M.ECMWF.t[u] : undefined); if (t !== undefined && t !== null) mod.push([u, t]); }
+    var cw = D.now;
+    if (!ta.length && !mod.length) return "<p>Geen temperaturen voor vandaag.</p>";
+    var all = ta.concat(mod), lo = Math.floor(ext(all, false)[1] - 1), hi = Math.ceil(ext(all, true)[1] + 1);
+    var tm = ext(ta, true), tn = ext(ta, false), mm = ext(mod, true), mn = ext(mod, false), sum = [];
+    if (mm) sum.push("Zandvoort (model): " + tmp(mn[1]) + " tot " + tmp(mm[1]) + ", warmst om " + hh(mm[0]));
+    if (tm) sum.push("gemeten op zee: " + nf(tn[1]) + "° tot " + nf(tm[1]) + "°");
+    return "<h3>Temperatuur vandaag</h3><p>" + sum.join("; ") + ".</p>" +
+      nchart({ x0: u0, x1: u0 + 24, y0: lo, y1: hi, ystep: hi - lo > 10 ? 4 : (hi - lo > 5 ? 2 : 1), yf: function (y) { return y + "°"; }, xt: dayTicks(u0), now: nowU(), label: "Temperatuur vandaag",
+        ser: [{ p: mod, c: "#FFB86B", w: 1.8, d: "4 3" }, { p: ta, c: "#7FD3E8", w: 2.6 }] }) +
+      legend([["gemeten op zee (Hollandse Kust Noord, ~20 km)", "#7FD3E8"], ["Zandvoort, voorspeld (Open-Meteo)", "#FFB86B", 1]]) +
+      "<p>Boven zee is het overdag meestal koeler en 's nachts milder dan op het strand. Voor Zandvoort zelf is er geen meting; de stippellijn is het model" + (cw && cw.temperature_2m !== undefined ? ", nu " + tmp(cw.temperature_2m) : "") + ".</p>";
+  }
+  function renderNowChart() {
+    var box = $("now-chart"), k = S.nowK, has = k && document.querySelector("#now-grid div[data-k='" + k + "']");
+    Array.prototype.forEach.call(document.querySelectorAll("#now-grid div[data-k]"), function (d) { var on = d.getAttribute("data-k") === k; d.classList.toggle("on", on); d.setAttribute("aria-expanded", on ? "true" : "false"); });
+    if (!has || !D) { box.hidden = true; box.innerHTML = ""; return; }
+    try { box.innerHTML = ({ golf: chartGolf, wind: chartWind, water: chartWater, weer: chartWeer })[k](); }
+    catch (e) { box.innerHTML = "<p>Grafiekje lukt niet: " + esc(e.message) + "</p>"; }
+    box.hidden = false;
   }
   // Opbouw van de golven: laatste 10-minutenmeting bij Munitiestort 2 (anders het laatste uurgemiddelde).
   function renderWaves() {
