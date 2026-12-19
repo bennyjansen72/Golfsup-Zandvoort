@@ -110,5 +110,6 @@ In de code heet het model nog `Klodde` (oude naam); op het scherm staat "Claude"
 - 12 dec 2026: zeewatertemperatuur in Nu gemeten (RWS buitenhaven IJmuiden en Munitiestort 1), sw v63.
 - 11 dec 2026: wind- en golfkaart (`kaart/`, `map_job.js`, map.json) met boeimetingen (sw v61) en stroming (sw v62).
 - 16 dec 2026: kaart 4× verder uitzoombaar met grof raster buiten de Noordzee, sw v64.
+- 19 dec 2026: KNMI HARMONIE (2 km) als derde windmodel in de tabel, met windstoten; telt niet mee in Claude. sw v66.
 - 19 dec 2026: gemeten windstoten pier IJmuiden in Nu gemeten en op de kaart; pierwind nu zuiver 10-minutengemiddelde (F018), sw v65.
 - 4 dec 2026: Claude voorspelde verder vooruit structureel te laag (12–72 uur: 35–56 cm). Oorzaak: kalibratie op totale golven maar toegepast op het deel richting strand, sterk afgezwakt, en afrekening tegen de volle boeiwaarde. Kalibratie en afrekening nu op het deel richting strand, correctie per termijn ruimer, aflandige uren apart bijgehouden (verif v3). Toets op 36 uur: afwijking -21 → -8 cm. sw v57. Nog open: getijregel (22 nov brak de bank alleen bij laagwater, terwijl de app daar -1 geeft), makkelijker notities doorgeven, regel tweede bank onder Claude in de tabel (projectinstructie; wacht op hoogte/tij waarbij de buitenbank breekt).
