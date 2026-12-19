@@ -74,6 +74,10 @@ In de code heet het model nog `Klodde` (oude naam); op het scherm staat "Claude"
 - Correctie per termijn (`applyLeadBias`): de gemiddelde afwijking, afgezwakt met n/(n+40), hoogstens 25 cm en hoogstens 40% van de golf (sinds 4 dec; was n/(n+150) en 10 cm), gaat van de Claude-golf af (`KL.lb`). Pas vanaf 20 afgerekende voorspellingen per termijn.
 - In de app onder de kleurenbalk van een dag: "±X cm zit Claude er op deze afstand gemiddeld naast (ECMWF ±…, GFS ±…)", groen tot 12 cm, geel tot 22, oranje daarboven. Verschijnt na ongeveer een week.
 
+## Welk windmodel klopt (19 dec)
+
+- Wens gebruiker: bijhouden welk windmodel bij de kust het best klopt. `windVerifyStep` in engine.js (aangeroepen door forecast_job.js) bewaart elk uur de voorspelde wind, stoot en richting van HARMONIE, ECMWF en GFS voor 1, 3, 6, 12, 24, 36, 48 en 72 uur vooruit in `windverif.json` (branch `data`, ook in rws.yml) en rekent af tegen de pier van IJmuiden (`ijm_ws` uurgemiddelde, `ijm_wg` hoogste stoot van het uur, `ijm_wd`; richting alleen vanaf 5 kn). Uitdoving als bij verif.json. `windStats` vat samen per band (tot 1 dag, 1–3 dagen; vanaf 20 uren) en gaat als `wst` mee in forecast.json. In de modeltabel onder de wind een regel "Klopt de wind?" (beste model eerst, ± kn, afwijking, stoten). Nog niet gebruikt om Claude bij te sturen.
+
 ## Pushmelding (26 nov)
 
 - Via ntfy.sh, onderwerp `golfsup-zandvoort-c4e6121205` (in `melding.json`; een GitHub-secret `NTFY_TOPIC` gaat voor). In de app staat een blok "Melding bij een SUP ALERT" met uitleg en link.
@@ -110,6 +114,6 @@ In de code heet het model nog `Klodde` (oude naam); op het scherm staat "Claude"
 - 12 dec 2026: zeewatertemperatuur in Nu gemeten (RWS buitenhaven IJmuiden en Munitiestort 1), sw v63.
 - 11 dec 2026: wind- en golfkaart (`kaart/`, `map_job.js`, map.json) met boeimetingen (sw v61) en stroming (sw v62).
 - 16 dec 2026: kaart 4× verder uitzoombaar met grof raster buiten de Noordzee, sw v64.
-- 19 dec 2026: KNMI HARMONIE (2 km) als derde windmodel in de tabel, met windstoten; telt niet mee in Claude. sw v66. Daarna: Claude gebruikt de HARMONIE-wind (eerste ~2,5 dag), sw v67.
+- 19 dec 2026: KNMI HARMONIE (2 km) als derde windmodel in de tabel, met windstoten; telt niet mee in Claude. sw v66. Daarna: Claude gebruikt de HARMONIE-wind (eerste ~2,5 dag), sw v67. Daarna: bijhouden welk windmodel klopt tegen de pier van IJmuiden (`windverif.json`), sw v68.
 - 19 dec 2026: gemeten windstoten pier IJmuiden in Nu gemeten en op de kaart; pierwind nu zuiver 10-minutengemiddelde (F018), sw v65.
 - 4 dec 2026: Claude voorspelde verder vooruit structureel te laag (12–72 uur: 35–56 cm). Oorzaak: kalibratie op totale golven maar toegepast op het deel richting strand, sterk afgezwakt, en afrekening tegen de volle boeiwaarde. Kalibratie en afrekening nu op het deel richting strand, correctie per termijn ruimer, aflandige uren apart bijgehouden (verif v3). Toets op 36 uur: afwijking -21 → -8 cm. sw v57. Nog open: getijregel (22 nov brak de bank alleen bij laagwater, terwijl de app daar -1 geeft), makkelijker notities doorgeven, regel tweede bank onder Claude in de tabel (projectinstructie; wacht op hoogte/tij waarbij de buitenbank breekt).

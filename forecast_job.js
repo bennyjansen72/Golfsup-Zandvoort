@@ -9,7 +9,9 @@
 // 3. Pushmelding via ntfy: om 18:00 de avond voor een alertdag en een uur voor zonsopkomst op de dag zelf
 //    (<uitmap>/meldingen.json onthoudt wat al gemeld is).
 //
-// Bestaande verif.json en meldingen.json in <uitmap> worden ingelezen en bijgewerkt.
+// 2b. Houdt bij welk windmodel (HARMONIE, ECMWF, GFS) het best klopt met de pier van IJmuiden (<uitmap>/windverif.json).
+//
+// Bestaande verif.json, windverif.json en meldingen.json in <uitmap> worden ingelezen en bijgewerkt.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -54,8 +56,12 @@ async function main() {
   // Eerst de ruwe Claude-voorspelling vastleggen (in verifyStep), daarna pas de correctie per termijn toepassen.
   E.applyLeadBias(d, V, issued);
   fs.writeFileSync(vPath, JSON.stringify(V));
+  // Welk windmodel klopt het best (HARMONIE, ECMWF, GFS tegen de pier van IJmuiden): windverif.json.
+  const wPath = path.join(outDir, "windverif.json");
+  let W = null;
+  try { W = E.windVerifyStep(d, readJSON(wPath, {}), issued); fs.writeFileSync(wPath, JSON.stringify(W)); } catch (e) { console.log("Windverificatie niet gelukt:", e.message); }
 
-  const F = E.pack(d, V);
+  const F = E.pack(d, V, W);
   if (!Object.keys(F.KL).some((k) => Number(k) >= issued)) { console.log("Geen Claude-uren vooruit, forecast.json niet bijgewerkt."); return; }
   fs.writeFileSync(path.join(outDir, "forecast.json"), JSON.stringify(F));
   console.log("forecast.json:", Object.keys(F.KL).length, "uren,", Math.round(JSON.stringify(F).length / 1024), "kB");

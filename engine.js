@@ -394,10 +394,69 @@
     return V;
   }
 
+  // ---------- Welk windmodel klopt het best? (wens gebruiker 19 dec) ----------
+  // Elk uur de voorspelde wind (gemiddeld + stoot + richting) van HARMONIE, ECMWF en GFS per termijn bewaren en later
+  // naast de meting op de pier van IJmuiden (havenhoofd zuid) leggen: ijm_ws = uurgemiddelde van de 10-minutenwaarden,
+  // ijm_wg = hoogste 3-secondenstoot in dat uur (zelfde betekenis als wind_gusts_10m van Open-Meteo). Per model en termijn:
+  // aantal, gemiddelde absolute fout en gemiddelde afwijking (voorspeld - gemeten) in kn; richting alleen vanaf 5 kn gemeten.
+  var WMOD = [["HARMONIE", function (d) { return d.HAR; }], ["ECMWF", function (d) { return d.M.ECMWF; }], ["GFS", function (d) { return d.M.GFS; }]];
+  var WLEADS = [1, 3, 6, 12, 24, 36, 48, 72];
+  function windVerifyStep(d, W, issued) {
+    if (!W || W.ver !== 1) W = { ver: 1, since: Math.floor(issued) };
+    W.pend = W.pend || {}; W.sum = W.sum || {};
+    var iu = Math.floor(issued);
+    if (!W.last || W.last < iu) {
+      W.last = iu;
+      WLEADS.forEach(function (Lx) {
+        var u = iu + Lx, row = [Lx];
+        WMOD.forEach(function (m) {
+          var M = m[1](d), kn = M && M.kn ? M.kn[u] : undefined;
+          row.push(kn === undefined ? null : +kn.toFixed(1), kn === undefined || M.g[u] === undefined ? null : +M.g[u].toFixed(1), kn === undefined || M.deg[u] === undefined ? null : Math.round(M.deg[u]));
+        });
+        if (row.slice(1).some(function (v) { return v !== null; })) (W.pend[u] = W.pend[u] || []).push(row);
+      });
+    }
+    var ws = d.meas.ijm_ws || {}, wg = d.meas.ijm_wg || {}, wd = d.meas.ijm_wd || {}, last = Math.max.apply(null, Object.keys(ws).map(Number).concat([-Infinity]));
+    function add(o, f, a) { o.n++; o.a += Math.abs(f - a); o.b += f - a; }
+    Object.keys(W.pend).forEach(function (k) {
+      var u = Number(k);
+      if (ws[u] !== undefined) {
+        W.pend[k].forEach(function (r) {
+          WMOD.forEach(function (m, i) {
+            var kn = r[1 + 3 * i], g = r[2 + 3 * i], dg = r[3 + 3 * i]; if (kn === null) return;
+            var S = W.sum[m[0]] = W.sum[m[0]] || {}, t = S[r[0]] = S[r[0]] || { n: 0, a: 0, b: 0, gn: 0, ga: 0, gb: 0, dn: 0, da: 0 };
+            add(t, kn, ws[u]);
+            if (g !== null && wg[u] !== undefined) { t.gn++; t.ga += Math.abs(g - wg[u]); t.gb += g - wg[u]; }
+            if (dg !== null && wd[u] !== undefined && ws[u] >= 5) { t.dn++; t.da += angDiff(dg, wd[u]); }
+          });
+        });
+        delete W.pend[k];
+      } else if (last > -Infinity && u < last - 24) delete W.pend[k];   // meting ontbreekt
+    });
+    // Zelfde uitdoving als bij de golven (halveringstijd ongeveer 30 dagen).
+    var dec = Math.pow(0.5, 1 / (30 * 24 * 4));
+    Object.keys(W.sum).forEach(function (m) { Object.keys(W.sum[m]).forEach(function (Lx) { var t = W.sum[m][Lx]; ["n", "a", "b", "gn", "ga", "gb", "dn", "da"].forEach(function (x) { t[x] *= dec; }); }); });
+    return W;
+  }
+  // Samenvatting voor de app: per model en per band (tot 1 dag: 1-24 uur, 1-3 dagen: 36-72 uur) gemiddelde fout in kn.
+  function windStats(W) {
+    if (!W || !W.sum) return null;
+    var bands = { d1: [1, 3, 6, 12, 24], d2: [36, 48, 72] }, out = {}, any = false;
+    Object.keys(W.sum).forEach(function (m) {
+      Object.keys(bands).forEach(function (bk) {
+        var n = 0, a = 0, b = 0, gn = 0, ga = 0, gb = 0, dn = 0, da = 0;
+        bands[bk].forEach(function (Lx) { var t = W.sum[m][Lx]; if (!t) return; n += t.n; a += t.a; b += t.b; gn += t.gn; ga += t.ga; gb += t.gb; dn += t.dn; da += t.da; });
+        if (n < 20) return;
+        any = true; (out[bk] = out[bk] || {})[m] = { n: Math.round(n), mae: +(a / n).toFixed(1), bias: +(b / n).toFixed(1), gmae: gn >= 20 ? +(ga / gn).toFixed(1) : undefined, gbias: gn >= 20 ? +(gb / gn).toFixed(1) : undefined, dmae: dn >= 20 ? Math.round(da / dn) : undefined };
+      });
+    });
+    return any ? { since: W.since, b: out } : { since: W.since, b: null };
+  }
+
   // ---------- Klaargezette voorspelling (forecast.json) ----------
   function rnd(o, dg) { var out = {}, f = Math.pow(10, dg); Object.keys(o || {}).forEach(function (k) { var v = o[k]; out[k] = typeof v === "number" ? Math.round(v * f) / f : v; }); return out; }
   function only(o, from, dg) { var out = {}; Object.keys(o || {}).forEach(function (k) { if (Number(k) >= from) out[k] = o[k]; }); return dg === undefined ? out : rnd(out, dg); }
-  function pack(d, V) {
+  function pack(d, V, W) {
     var from = Math.floor(nowU()) - 36, M = {};
     ["ECMWF", "GFS"].forEach(function (m) {
       var x = d.M[m];
@@ -422,16 +481,16 @@
     var off = null;
     if (V && V.off) { var on = 0, om = 0, oc = 0; [1, 3, 6, 12, 24].forEach(function (Lx) { var o = V.off[Lx]; if (o) { on += o.n; om += o.m; oc += o.c; } });
       if (on >= 10) off = { n: Math.round(on), m: +(om / on).toFixed(2), c: +(oc / on).toFixed(2) }; }
-    return { v: 1, made: Date.now(), end: d.end, M: M, HAR: HAR, KL: KL, off: off, sun: d.sun, tides: d.tides, cur: { v: only(d.cur.v, from, 2), dir: only(d.cur.dir, from, 0) }, now: d.now, cal: d.cal, stats: stats, nw: d.nw };
+    return { v: 1, made: Date.now(), end: d.end, M: M, HAR: HAR, KL: KL, off: off, sun: d.sun, tides: d.tides, cur: { v: only(d.cur.v, from, 2), dir: only(d.cur.dir, from, 0) }, now: d.now, cal: d.cal, stats: stats, nw: d.nw, wst: W ? windStats(W) : undefined };
   }
   function unpack(F, rws) {
-    var d = { M: F.M, HAR: F.HAR, KL: F.KL, sun: F.sun || {}, tides: F.tides || [], cur: F.cur || { v: {}, dir: {} }, now: F.now, cal: F.cal, stats: F.stats, off: F.off, nw: F.nw, rws: rws, made: F.made, packed: true };
+    var d = { M: F.M, HAR: F.HAR, wst: F.wst, KL: F.KL, sun: F.sun || {}, tides: F.tides || [], cur: F.cur || { v: {}, dir: {} }, now: F.now, cal: F.cal, stats: F.stats, off: F.off, nw: F.nw, rws: rws, made: F.made, packed: true };
     measFrom(rws, d);
     return d;
   }
 
   var E = { TZ: TZ, URLS: URLS, NAMES: NAMES, MODELS: MODELS, LIM0: LIM0, LEADS: LEADS, kind: kind, compass: compass, local: local, nowU: nowU, score: score, omSeries: omSeries, omVals: omVals, wxRank: wxRank,
     build: build, measFrom: measFrom, shore: shore, shoreFrac: shoreFrac, seaSide: seaSide, phase: phase, lastMeas: lastMeas, energy: energy, cell: cell, hourCell: hourCell, darkU: darkU, alertRuns: alertRuns,
-    leadStat: leadStat, applyLeadBias: applyLeadBias, verifyStep: verifyStep, pack: pack, unpack: unpack, validNowc: validNowc, nowcInfo: nowcInfo, NOWC: NOWC };
+    leadStat: leadStat, applyLeadBias: applyLeadBias, verifyStep: verifyStep, windVerifyStep: windVerifyStep, windStats: windStats, pack: pack, unpack: unpack, validNowc: validNowc, nowcInfo: nowcInfo, NOWC: NOWC };
   if (typeof module !== "undefined" && module.exports) module.exports = E; else root.GolfEngine = E;
 })(typeof self !== "undefined" ? self : this);
