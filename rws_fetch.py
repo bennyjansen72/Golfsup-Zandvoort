@@ -16,7 +16,11 @@ URL = "https://ddapi20-waterwebservices.rijkswaterstaat.nl/ONLINEWAARNEMINGENSER
 HOURS = 192  # 8 dagen
 LOCS = {}    # locatiecode -> [lat, lon], uit het antwoord van Rijkswaterstaat (voor de kaart)
 
-# sleutel, locatie, grootheid, eenheid, compartiment
+# sleutel, locatie, grootheid, eenheid, compartiment[, waardebepalingsmethode]
+# Rijkswaterstaat levert onder WINDSHD op één paal soms meerdere reeksen, te herkennen aan de WaardeBepalingsMethode:
+# F018 = 10-minutengemiddelde, F136 = ander 10-minutengemiddelde (iets lager), F137 = hoogste windstoot (3 s) in die 10 minuten.
+# (Getoetst 19 dec 2026: F137 lag in alle 142 tijdstippen boven F018 en F136.) Zonder methode worden alle reeksen gemiddeld.
+GUST = {"ijm_wg", "hkn_wg"}  # windstoten: per uur de hoogste, niet het gemiddelde
 SERIES = [
     ("ms2", "ijmuiden.munitiestort.2", "Hm0", "cm", "OW"),
     ("hkw", "hollandsekust.west.alpha", "Hm0", "cm", "OW"),
@@ -64,7 +68,9 @@ SERIES = [
     ("l9_dir", "l9", "Th3", "graad", "OW"),
     ("hkn_ws", "hollandsekust.noord.alpha", "WINDSHD", "m/s", "LT"),
     ("hkn_wd", "hollandsekust.noord.alpha", "WINDRTG", "graad", "LT"),
-    ("ijm_ws", "ijmuiden.havenhoofd.zuid", "WINDSHD", "m/s", "LT"),
+    ("hkn_wg", "hollandsekust.noord.alpha", "WINDSHD", "m/s", "LT", "F137"),
+    ("ijm_ws", "ijmuiden.havenhoofd.zuid", "WINDSHD", "m/s", "LT", "F018"),
+    ("ijm_wg", "ijmuiden.havenhoofd.zuid", "WINDSHD", "m/s", "LT", "F137"),
     ("ijm_wd", "ijmuiden.havenhoofd.zuid", "WINDRTG", "graad", "LT"),
     ("ijb_ws", "ijmuiden.buitenhaven", "WINDSHD", "m/s", "LT"),
     ("ijb_wd", "ijmuiden.buitenhaven", "WINDRTG", "graad", "LT"),
@@ -77,7 +83,7 @@ def iso(t):
     return t.strftime("%Y-%m-%dT%H:%M:%S.000+00:00")
 
 
-def fetch(loc, grootheid, eenheid, comp, begin, end, procestype=None):
+def fetch(loc, grootheid, eenheid, comp, begin, end, procestype=None, methode=None):
     meta = {"Compartiment": {"Code": comp}, "Grootheid": {"Code": grootheid}}
     if eenheid:
         meta["Eenheid"] = {"Code": eenheid}
@@ -97,6 +103,8 @@ def fetch(loc, grootheid, eenheid, comp, begin, end, procestype=None):
                 j = json.loads(r.read().decode())
             out = []
             for w in j.get("WaarnemingenLijst") or []:
+                if methode and ((w.get("AquoMetadata") or {}).get("WaardeBepalingsMethode") or {}).get("Code", "").split(":")[-1] != methode:
+                    continue
                 if loc not in LOCS:
                     ll = latlon(w.get("Locatie") or {})
                     if ll:
@@ -192,7 +200,7 @@ def load_old(path):
         return None
 
 
-PRIORITY = ["ms2", "ms2_tm10", "ms2_tm02", "ms2_hmax", "ms2_tmax", "ms2_h13", "ms2_h110", "ms2_h150", "ms2_hte3", "ms2_t13", "ms2_fp", "ms2_th0", "ijb_tw", "ms1_tw", "ijm_ws", "ijm_wd", "hkn_ws", "hkn_wd"]
+PRIORITY = ["ijm_wg", "ms2", "ms2_tm10", "ms2_tm02", "ms2_hmax", "ms2_tmax", "ms2_h13", "ms2_h110", "ms2_h150", "ms2_hte3", "ms2_t13", "ms2_fp", "ms2_th0", "ijb_tw", "ms1_tw", "ijm_ws", "ijm_wd", "hkn_ws", "hkn_wd"]
 
 
 def main(path):
@@ -204,7 +212,7 @@ def main(path):
     old = load_old(path)
     out = {"generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "start": start_u, "hours": HOURS, "s": {}}
     # Elk kwartier alleen de laatste 6 uur ophalen en aanvullen; de volledige 8 dagen eens per dag (rond 04:00 UTC) of zonder oud bestand.
-    full = not old or not old.get("s") or (now.hour == 4 and now.minute < 20)
+    full = not old or not old.get("s") or "ijm_wg" not in old["s"] or (now.hour == 4 and now.minute < 20)
     begin = (start_hour - timedelta(minutes=5)) if full else (now - timedelta(hours=6))
     end = now
     print(f"{'volledig (8 dagen)' if full else 'aanvullen (6 uur)'}", file=sys.stderr)
@@ -224,7 +232,7 @@ def main(path):
     order = sorted(SERIES, key=lambda x: PRIORITY.index(x[0]) if x[0] in PRIORITY else 99)
     ok, fails = 0, 0
     raw = {}
-    for key, loc, g, u, comp in order:
+    for key, loc, g, u, comp, *mt in order:
         # Oude waarden eerst overnemen (verschoven naar het nieuwe venster); nieuwe metingen overschrijven ze.
         arr = [None] * HOURS
         if old and key in old.get("s", {}):
@@ -235,7 +243,7 @@ def main(path):
                     arr[i] = v
         pts = None
         if time.time() - started < 480 and fails < 6:
-            pts = fetch(loc, g, u, comp, begin, end)
+            pts = fetch(loc, g, u, comp, begin, end, methode=mt[0] if mt else None)
             time.sleep(0.3)
         if pts:
             raw[key] = pts
@@ -250,6 +258,8 @@ def main(path):
                     sx = sum(math.cos(math.radians(v)) for v in vs)
                     sy = sum(math.sin(math.radians(v)) for v in vs)
                     arr[i] = round((math.degrees(math.atan2(sy, sx)) + 360) % 360)
+                elif key in GUST:
+                    arr[i] = round(max(vs) * 1.94384, 1)  # hoogste stoot van dat uur, knopen
                 elif u == "m/s":
                     arr[i] = round(sum(vs) / len(vs) * 1.94384, 1)  # knopen
                 elif u == "cm":
@@ -289,10 +299,16 @@ def main(path):
 
     # Laatste 10-minutenmeting van de wind (pier IJmuiden, anders buitenhaven, anders Hollandse Kust Noord).
     out["wind_now"] = None
-    for name, ws, wd in (("IJmuiden havenhoofd", "ijm_ws", "ijm_wd"), ("IJmuiden buitenhaven", "ijb_ws", "ijb_wd"), ("Hollandse Kust Noord", "hkn_ws", "hkn_wd")):
+    # Windstoot: hoogste 3-secondenstoot in dezelfde 10 minuten, plus de hoogste stoot van het afgelopen uur.
+    for name, ws, wd, wg in (("IJmuiden havenhoofd", "ijm_ws", "ijm_wd", "ijm_wg"), ("IJmuiden buitenhaven", "ijb_ws", "ijb_wd", "ijm_wg"), ("Hollandse Kust Noord", "hkn_ws", "hkn_wd", "hkn_wg")):
         a, b = latest(ws, scale=1.94384), latest(wd, True)
         if a and b and now.timestamp() - a[0] < 3 * 3600:
             out["wind_now"] = {"name": name, "t": a[0], "kn": round(a[1], 1), "deg": b[1]}
+            g = latest(wg, scale=1.94384)
+            if g and abs(g[0] - a[0]) <= 1800:
+                out["wind_now"]["gust"] = round(g[1], 1)
+                hour = [v for t, v in raw[wg] if g[0] - 3600 < t.timestamp() <= g[0]]
+                out["wind_now"]["gust1h"] = round(max(hour) * 1.94384, 1)
             break
 
     # Laatste 10-minutenmeting van de zeewatertemperatuur.

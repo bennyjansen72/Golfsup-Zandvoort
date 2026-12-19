@@ -159,6 +159,7 @@ thead th.flash { color: #FFE27A; background: rgba(14, 107, 140, 0.85); border-ra
 .nowbar-grid b { display: block; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; opacity: 0.8; }
 .nowbar-grid span { display: block; font-size: clamp(17px, 5vw, 24px); font-weight: 700; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nowbar-grid em { display: block; font-style: normal; font-size: 11.5px; opacity: 0.85; line-height: 1.3; }
+.nowbar-grid em i.gust { font-style: normal; font-weight: 700; font-size: 14px; }
 .nowbar-src { margin: 8px 0 0; font-size: 11.5px; opacity: 0.8; }
 .wb-bars { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }
 .wb-row { display: grid; grid-template-columns: 118px 1fr 62px; align-items: center; gap: 8px; font-size: 12.5px; }
@@ -914,11 +915,14 @@ details.more .scroll { padding: 0 8px 8px 0; }
       if (mh) { tiles.push(["Golf", nf(mh.v / 100) + " m", (mt ? "periode " + nf(mt.v) + " s" : "") + dirLine()]); times.push(hm(mh.u + 1)); src.push("golven: boei IJmuiden Munitiestort 2, uurgemiddelde"); dirSrc(); }
     }
     if (wn && nowU() - wn.t / 3600 < 3) {
-      tiles.push(["Wind", compass(wn.deg) + " " + Math.round(wn.kn) + " kn", kindW(kind(wn.deg))]);
-      src.push("wind: " + (wn.name === "IJmuiden havenhoofd" ? "pier IJmuiden" : wn.name) + " (" + hm(wn.t / 3600) + ")");
+      // Windstoten (Rijkswaterstaat): hoogste 3-secondenstoot in dezelfde 10 minuten, en de hoogste van het afgelopen uur.
+      var gu = wn.gust != null ? "stoten <i class='gust'>" + Math.round(wn.gust) + " kn</i>" + (wn.gust1h != null && Math.round(wn.gust1h) > Math.round(wn.gust) ? "<br>uur max " + Math.round(wn.gust1h) + " kn" : "") + "<br>" : "";
+      tiles.push(["Wind", compass(wn.deg) + " " + Math.round(wn.kn) + " kn", gu + kindW(kind(wn.deg))]);
+      src.push("wind: " + (wn.name === "IJmuiden havenhoofd" ? "pier IJmuiden" : wn.name) + " (" + hm(wn.t / 3600) + "), gemiddelde over 10 minuten" + (wn.gust != null ? "; stoten = hoogste windstoot (3 seconden) in die 10 minuten" : ""));
     } else {
       var ws = lastMeas(D, "hkn_ws", 3), wd = lastMeas(D, "hkn_wd", 3);
-      if (ws && wd) { tiles.push(["Wind", compass(wd.v) + " " + Math.round(ws.v) + " kn", kindW(kind(wd.v))]); src.push("wind: Hollandse Kust Noord, uurgemiddelde"); }
+      var wg = lastMeas(D, "hkn_wg", 3);
+      if (ws && wd) { tiles.push(["Wind", compass(wd.v) + " " + Math.round(ws.v) + " kn", (wg ? "stoten <i class='gust'>" + Math.round(wg.v) + " kn</i><br>" : "") + kindW(kind(wd.v))]); src.push("wind: Hollandse Kust Noord, uurgemiddelde" + (wg ? "; stoten = hoogste windstoot van dat uur" : "")); }
     }
     // Zeewatertemperatuur (Rijkswaterstaat): buitenhaven IJmuiden dicht bij de kust, Munitiestort 1 op zee (~30 km).
     var tw = D.rws && D.rws.water_now, wk = null, wz = null;

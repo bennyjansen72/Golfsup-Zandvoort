@@ -335,7 +335,7 @@
     { k: "l9", code: "l9", name: "L9", short: "L9", ll: [53.61, 4.96], tm: "l9_tm02", tm10: "l9_tm10", fp: "l9_fp", dir: "l9_dir" },
     { k: "eg", code: "eierlandsegat", name: "Eierlandse Gat", short: "EG", ll: [53.28, 4.66], tm: "eg_tm02", tm10: "eg_tm10", fp: "eg_fp", dir: "eg_dir" },
     { k: "ep", code: "europlatform", name: "Europlatform", short: "EPL", ll: [52.00, 3.28], tm: "ep_tm02", tm10: "ep_tm10" },
-    { k: "ijm", code: "ijmuiden.havenhoofd.zuid", name: "Pier IJmuiden (wind)", short: "Pier", ll: [52.464, 4.555], ws: "ijm_ws", wd: "ijm_wd", windOnly: true }
+    { k: "ijm", code: "ijmuiden.havenhoofd.zuid", name: "Pier IJmuiden (wind)", short: "Pier", ll: [52.464, 4.555], ws: "ijm_ws", wd: "ijm_wd", wg: "ijm_wg", windOnly: true }
   ];
   var R = null, buoyMarkers = [], showBuoys = true;
   function rv(key, i) { var a = key && R && R.s[key]; return a && i >= 0 && i < a.length && a[i] != null ? a[i] : null; }
@@ -346,7 +346,7 @@
     if (i >= n || rv(main, i) == null) { if (Math.round(u / 3600) < R.start + n - 1 && i >= 0 && i < n) return null; latest = true; for (i = n - 1; i >= 0 && rv(main, i) == null; i--); }
     if (i < 0) return null;
     var h = rv(b.windOnly ? null : b.k, i);
-    return { i: i, u: (R.start + i) * 3600, latest: latest, h: h == null ? null : h / 100, tm: rv(b.tm, i), tm10: rv(b.tm10, i), tp: fpPeriod(rv(b.fp, i)), dir: rv(b.dir, i), ws: rv(b.ws, i), wd: rv(b.wd, i) };
+    return { i: i, u: (R.start + i) * 3600, latest: latest, h: h == null ? null : h / 100, tm: rv(b.tm, i), tm10: rv(b.tm10, i), tp: fpPeriod(rv(b.fp, i)), dir: rv(b.dir, i), ws: rv(b.ws, i), wd: rv(b.wd, i), wg: b.wg ? rv(b.wg, i) : null };
   }
   function makeBuoys() {
     buoyMarkers.forEach(function (m) { map.removeLayer(m); });
@@ -396,6 +396,7 @@
     if (!b.windOnly) h += '<div class="row"><span>Golven</span><span>' + (v.h == null ? "–" : '<span class="big">' + nf(v.h, 2) + " m</span>") + (v.tm != null ? " · Tm02 " + nf(v.tm, 1) + " s" : "") + (v.tm10 != null ? " · Tm-1,0 " + nf(v.tm10, 1) + " s" : "") + "</span></div>";
     if (v.tp != null || v.dir != null) h += '<div class="row"><span>Deining</span><span>' + (v.tp != null ? "piek " + nf(v.tp, 1) + " s" : "") + (v.tp != null && v.dir != null ? " · " : "") + (v.dir != null ? "uit " + comp(v.dir) + " (" + Math.round(v.dir) + "°)" : "") + "</span></div>";
     if (v.ws != null) h += '<div class="row"><span>Wind</span><span><span class="big">' + Math.round(v.ws) + " kn</span> " + (v.wd != null ? arrow(v.wd, "#A9C4CF") + " uit " + comp(v.wd) : "") + "</span></div>";
+    if (v.wg != null) h += '<div class="row"><span>Stoten</span><span><span class="big">' + Math.round(v.wg) + " kn</span> hoogste van dat uur</span></div>";
     if (!b.windOnly) {
       var e = sample(D.wh, ll[0], ll[1], k);
       if (e === e) h += '<div class="row"><span>ECMWF</span><span>' + nf(e, 1) + " m voorspeld voor " + fmtT(u, { weekday: "short", hour: "2-digit", minute: "2-digit" }) + "</span></div>";
