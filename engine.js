@@ -7,7 +7,7 @@
   var URLS = {
     ec: OM_WAVE + "&models=ecmwf_wam&hourly=wave_height,wave_peak_period,wave_direction",
     gf: OM_WAVE + "&models=ncep_gfswave025&hourly=wave_height,wave_period,wave_direction,wind_wave_height,wind_wave_period,wind_wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction",
-    wind: "https://api.open-meteo.com/v1/forecast?latitude=52.38&longitude=4.48&cell_selection=sea&timeformat=unixtime&timezone=Europe%2FAmsterdam&past_days=1&forecast_days=6&wind_speed_unit=kn&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,weather_code,is_day&models=ecmwf_ifs025,gfs_seamless&daily=sunrise,sunset",
+    wind: "https://api.open-meteo.com/v1/forecast?latitude=52.38&longitude=4.48&cell_selection=sea&timeformat=unixtime&timezone=Europe%2FAmsterdam&past_days=1&forecast_days=6&wind_speed_unit=kn&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,weather_code,is_day&models=ecmwf_ifs025,gfs_seamless,knmi_harmonie_arome_netherlands&daily=sunrise,sunset",
     // Weer nu bij Zandvoort (Open-Meteo, beste model voor NL; dit is een modelwaarde, geen meting).
     // Getijdestroming (en stroming door wind en golven) bij Zandvoort: Météo-France SMOC via Open-Meteo, richting = waarheen.
     cur: "https://marine-api.open-meteo.com/v1/marine?latitude=52.37&longitude=4.48&cell_selection=sea&timeformat=unixtime&timezone=Europe%2FAmsterdam&past_days=1&forecast_days=6&wind_speed_unit=kn&hourly=ocean_current_velocity,ocean_current_direction",
@@ -99,6 +99,10 @@
       d.M.ECMWF.kn = omSeries(R.wind, "wind_speed_10m_ecmwf_ifs025"); d.M.ECMWF.g = omSeries(R.wind, "wind_gusts_10m_ecmwf_ifs025"); d.M.ECMWF.deg = omSeries(R.wind, "wind_direction_10m_ecmwf_ifs025", true);
       d.M.GFS.kn = omSeries(R.wind, "wind_speed_10m_gfs_seamless"); d.M.GFS.g = omSeries(R.wind, "wind_gusts_10m_gfs_seamless"); d.M.GFS.deg = omSeries(R.wind, "wind_direction_10m_gfs_seamless", true);
     } else { ["ECMWF", "GFS"].forEach(function (m) { d.M[m].kn = {}; d.M[m].g = {}; d.M[m].deg = {}; }); }
+    // KNMI HARMONIE-AROME Nederland (2 km, ~2,5 dag vooruit): alleen wind en windstoten, ter vergelijking in de tabel.
+    // Telt (nog) niet mee in Claude; staat los van d.M omdat HARMONIE geen golven heeft.
+    var hk = "_knmi_harmonie_arome_netherlands";
+    d.HAR = R.wind ? { kn: omSeries(R.wind, "wind_speed_10m" + hk), g: omSeries(R.wind, "wind_gusts_10m" + hk), deg: omSeries(R.wind, "wind_direction_10m" + hk, true) } : { kn: {}, g: {}, deg: {} };
     // Temperatuur (°C), weercode en dag/nacht per model.
     [["ECMWF", "ecmwf_ifs025"], ["GFS", "gfs_seamless"]].forEach(function (x) {
       var M = d.M[x[0]];
@@ -397,6 +401,7 @@
         ww: x.ww ? { h: only(x.ww.h, from, 2), p: only(x.ww.p, from, 1), dir: only(x.ww.dir, from, 0) } : undefined,
         sw: x.sw ? { h: only(x.sw.h, from, 2), p: only(x.sw.p, from, 1), dir: only(x.sw.dir, from, 0) } : undefined, kn: only(x.kn, from, 1), g: only(x.g, from, 1), deg: only(x.deg, from, 0), t: only(x.t, from, 1), wc: only(x.wc, from), day: only(x.day, from) };
     });
+    var HAR = d.HAR ? { kn: only(d.HAR.kn, from, 1), g: only(d.HAR.g, from, 1), deg: only(d.HAR.deg, from, 0) } : undefined;
     var KL = {};
     Object.keys(d.KL).forEach(function (k) {
       if (Number(k) < from) return;
@@ -413,10 +418,10 @@
     var off = null;
     if (V && V.off) { var on = 0, om = 0, oc = 0; [1, 3, 6, 12, 24].forEach(function (Lx) { var o = V.off[Lx]; if (o) { on += o.n; om += o.m; oc += o.c; } });
       if (on >= 10) off = { n: Math.round(on), m: +(om / on).toFixed(2), c: +(oc / on).toFixed(2) }; }
-    return { v: 1, made: Date.now(), end: d.end, M: M, KL: KL, off: off, sun: d.sun, tides: d.tides, cur: { v: only(d.cur.v, from, 2), dir: only(d.cur.dir, from, 0) }, now: d.now, cal: d.cal, stats: stats, nw: d.nw };
+    return { v: 1, made: Date.now(), end: d.end, M: M, HAR: HAR, KL: KL, off: off, sun: d.sun, tides: d.tides, cur: { v: only(d.cur.v, from, 2), dir: only(d.cur.dir, from, 0) }, now: d.now, cal: d.cal, stats: stats, nw: d.nw };
   }
   function unpack(F, rws) {
-    var d = { M: F.M, KL: F.KL, sun: F.sun || {}, tides: F.tides || [], cur: F.cur || { v: {}, dir: {} }, now: F.now, cal: F.cal, stats: F.stats, off: F.off, nw: F.nw, rws: rws, made: F.made, packed: true };
+    var d = { M: F.M, HAR: F.HAR, KL: F.KL, sun: F.sun || {}, tides: F.tides || [], cur: F.cur || { v: {}, dir: {} }, now: F.now, cal: F.cal, stats: F.stats, off: F.off, nw: F.nw, rws: rws, made: F.made, packed: true };
     measFrom(rws, d);
     return d;
   }

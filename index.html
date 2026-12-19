@@ -247,7 +247,7 @@ details.more td.c.swc small.per, details.more td.c.msc small.per { white-space: 
 details.more th.rn { font-size: 12.5px; padding: 0 6px 0 4px; background: var(--rn-bg); border-radius: 8px; }
 details.more th.rn small { display: block; margin: 0; font-size: 10px; line-height: 1.1; }
 details.more i.md { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
-.md-ec { background: #2A78D6; } .md-ms { background: #8A8F98; } .md-gf { background: #EB6834; } .md-cl { background: #1BAF7A; }
+.md-hm { background: #9B6BD6; } .md-ec { background: #2A78D6; } .md-ms { background: #8A8F98; } .md-gf { background: #EB6834; } .md-cl { background: #1BAF7A; }
 details.more tr.grp th { text-align: left; padding: 14px 0 2px; background: transparent; }
 details.more tr.sgrp th { text-align: left; padding: 8px 0 1px; background: transparent; }
 details.more tr.sgrp th span { position: sticky; left: 0; display: block; width: 290px; font-size: 12px; font-weight: 700; color: var(--fg); }
@@ -402,7 +402,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
   <section class="card" aria-labelledby="h-read">
     <h2 id="h-read">Zo lees je de tabellen</h2>
     <ul class="plain">
-      <li>Per dag eerst een kleurenbalk met alle uren, open de dag voor de uren van Claude: score, golf met periode (het streepje is je alertgrens), wind (af = aflandig, zij = zijwaarts, aan = aanlandig) en weer. De gekleurde rand links is het getij. "Alle modellen vergelijken" opent de tabel met ECMWF, GFS en Claude naast elkaar.</li>
+      <li>Per dag eerst een kleurenbalk met alle uren, open de dag voor de uren van Claude: score, golf met periode (het streepje is je alertgrens), wind (af = aflandig, zij = zijwaarts, aan = aanlandig) en weer. De gekleurde rand links is het getij. "Alle modellen vergelijken" opent de tabel met ECMWF, GFS en Claude naast elkaar. Bij de wind staat ook HARMONIE van het KNMI (fijn model van 2 km voor Nederland, ongeveer 2,5 dag vooruit) met de windstoten eronder; die telt nog niet mee in de score van Claude.</li>
       <li>Claude telt alleen golven die naar het strand lopen. Golven die van de kust af lopen (bij aflandige wind, of als de modellen ze uit het oosten laten komen) bereiken Zandvoort niet; dan staat er "lopen van de kust af". Hoe groot dat deel is volgt uit de golfrichting van ECMWF en GFS met de gangbare cos²-richtingsspreiding. "Deining … s" is de deining van GFS die vanuit zee komt, met periode en richting.</li>
       <li>Golfrichting: bij de uren de richting waar de golven vandaan komen volgens ECMWF (pijl = waarheen), bij "deining" die van GFS. In Nu gemeten de gemeten richting van de deining (golven van 10–33 s, Rijkswaterstaat Th3) bij boei K13a, of anders Eierlandse Gat; Munitiestort 2 meet zelf geen richting. Is er geen meting, dan staat er "richting niet gemeten".</li>
       <li>"±… cm" onder de kleurenbalk: hoeveel Claude er op die afstand in de tijd gemiddeld naast zat bij Munitiestort 2, gerekend over het deel van de golven dat richting strand loopt (groen tot 12 cm, geel tot 22 cm, oranje daarboven). Dit verschijnt zodra er genoeg voorspellingen zijn afgerekend, na ongeveer een week. Claude corrigeert zichzelf daar ook een beetje mee.</li>
@@ -645,6 +645,17 @@ details.more .scroll { padding: 0 8px 8px 0; }
       });
       h += "</tr>";
     });
+    // KNMI HARMONIE (2 km, ~2,5 dag vooruit): wind met daaronder de windstoten. Alleen ter vergelijking, niet in Claude.
+    var HA = D.HAR;
+    if (HA && HA.kn && Object.keys(HA.kn).length) {
+      h += "<tr><th class='rn' scope='row'><i class='md md-hm' aria-hidden='true'></i>HARMONIE<small>KNMI</small></th>";
+      us.forEach(function (u) {
+        var kn = HA.kn[u], deg = HA.deg[u], g = HA.g[u];
+        if (kn === undefined || deg === undefined) { h += td("na", "·", u); return; }
+        h += td(wcls(kn, deg, L), Math.round(kn) + "<small class='per'><span style='display:inline-block;transform:rotate(" + Math.round(deg) + "deg)'>↓</span> " + compass(deg) + (g !== undefined ? "<br>" + Math.round(g) + " stoot" : "") + "</small>", u, "HARMONIE (KNMI, 2 km) " + pad(local(u).h) + ": " + Math.round(kn) + " kn uit " + compass(deg) + " " + Math.round(deg) + "°" + (g !== undefined ? ", windstoten " + Math.round(g) + " kn" : "") + ", " + kindW(kind(deg)));
+      });
+      h += "</tr>";
+    }
     h += grp("Zon, getij en stroming", "push = 2 uur voor hoogwater · stroming in kn, boven de lijn noord (vloed), onder zuid (eb)");
     if (sn || tev.length) {
       h += "<tr><th class='rn' scope='row'>Zon/getij</th>";
