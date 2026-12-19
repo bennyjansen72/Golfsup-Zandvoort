@@ -167,7 +167,10 @@ thead th.flash { color: #FFE27A; background: rgba(14, 107, 140, 0.85); border-ra
 #now-grid div.on { background: rgba(255, 226, 122, 0.18); border-color: rgba(255, 226, 122, 0.7); }
 #now-grid div.on::after { content: "▴"; opacity: 0.9; }
 .nchart { margin-top: 10px; background: rgba(8, 30, 44, 0.42); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 10px 10px 8px; }
-.nchart h3 { margin: 0 0 2px; font-size: 13px; font-weight: 700; }
+.nchart { position: relative; cursor: pointer; }
+.nchart h3 { margin: 0 0 2px; padding-right: 40px; font-size: 13px; font-weight: 700; }
+.nchart .x { position: absolute; top: 4px; right: 4px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.14); color: #F4FBFD; font-size: 22px; line-height: 40px; padding: 0; cursor: pointer; }
+.nchart .x:hover { background: rgba(255, 255, 255, 0.26); }
 .nchart p { margin: 0; font-size: 11.5px; opacity: 0.85; line-height: 1.35; }
 .nchart svg { display: block; width: 100%; height: auto; margin: 6px 0 4px; overflow: visible; }
 .nchart .lg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; opacity: 0.9; }
@@ -1003,6 +1006,9 @@ details.more .scroll { padding: 0 8px 8px 0; }
     }
     g.addEventListener("click", pick);
     g.addEventListener("keydown", pick);
+    // Snel weer dicht: kruisje, ergens op het grafiekje tikken of Escape.
+    $("now-chart").addEventListener("click", function () { S.nowK = null; renderNowChart(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && S.nowK) { S.nowK = null; renderNowChart(); } });
   })();
   function dayStart() { var u = Math.floor(nowU()); return u - local(u).h; }
   function hh(u) { if (Math.abs(u % 1 - 0.5) < 1e-6) u = Math.floor(u); var l = local(u); return (l.h < 10 ? "0" : "") + l.h + ":" + (l.m < 10 ? "0" : "") + l.m; }
@@ -1111,7 +1117,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
     var box = $("now-chart"), k = S.nowK, has = k && document.querySelector("#now-grid div[data-k='" + k + "']");
     Array.prototype.forEach.call(document.querySelectorAll("#now-grid div[data-k]"), function (d) { var on = d.getAttribute("data-k") === k; d.classList.toggle("on", on); d.setAttribute("aria-expanded", on ? "true" : "false"); });
     if (!has || !D) { box.hidden = true; box.innerHTML = ""; return; }
-    try { box.innerHTML = ({ golf: chartGolf, wind: chartWind, water: chartWater, weer: chartWeer })[k](); }
+    try { box.innerHTML = "<button type='button' class='x' aria-label='Grafiekje sluiten'>×</button>" + ({ golf: chartGolf, wind: chartWind, water: chartWater, weer: chartWeer })[k](); }
     catch (e) { box.innerHTML = "<p>Grafiekje lukt niet: " + esc(e.message) + "</p>"; }
     box.hidden = false;
   }
