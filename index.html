@@ -660,7 +660,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
     var WS = D.wst;
     if (WS) {
       var wtx = [];
-      [["d1", "tot 1 dag vooruit"], ["d2", "1 tot 3 dagen"]].forEach(function (bd) {
+      [["d1", "<b>Tot 1 dag vooruit</b>"], ["d2", "<b>1 tot 3 dagen</b>"]].forEach(function (bd) {
         var B = WS.b && WS.b[bd[0]]; if (!B) return;
         var ps = ["HARMONIE", "ECMWF", "GFS"].filter(function (m) { return B[m]; }).sort(function (a, b) { return B[a].mae - B[b].mae; }).map(function (m) {
           var x = B[m];
@@ -669,7 +669,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
         if (ps.length) wtx.push(bd[1] + ": " + ps.join(" · "));
       });
       var sinceTxt = WS.since ? " sinds " + local(WS.since).dm + " " + ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"][local(WS.since).mo] : "";
-      h += sub("Klopt de wind?", wtx.length ? "gemiddeld ernaast tegen de pier van IJmuiden, beste eerst (tussen haakjes: te veel + of te weinig -) · " + wtx.join(" | ") : "wordt" + sinceTxt + " bijgehouden tegen de pier van IJmuiden; uitslag na ongeveer een dag");
+      h += sub("Klopt de wind?", wtx.length ? "gemiddeld ernaast tegen de pier van IJmuiden, beste eerst; tussen haakjes + = te veel wind, - = te weinig<br>" + wtx.join("<br>") : "wordt" + sinceTxt + " bijgehouden tegen de pier van IJmuiden; uitslag na ongeveer een dag");
     }
     h += grp("Zon, getij en stroming", "push = 2 uur voor hoogwater · stroming in kn, boven de lijn noord (vloed), onder zuid (eb)");
     if (sn || tev.length) {
