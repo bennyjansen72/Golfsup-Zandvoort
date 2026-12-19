@@ -100,7 +100,7 @@
       d.M.GFS.kn = omSeries(R.wind, "wind_speed_10m_gfs_seamless"); d.M.GFS.g = omSeries(R.wind, "wind_gusts_10m_gfs_seamless"); d.M.GFS.deg = omSeries(R.wind, "wind_direction_10m_gfs_seamless", true);
     } else { ["ECMWF", "GFS"].forEach(function (m) { d.M[m].kn = {}; d.M[m].g = {}; d.M[m].deg = {}; }); }
     // KNMI HARMONIE-AROME Nederland (2 km, ~2,5 dag vooruit): alleen wind en windstoten, ter vergelijking in de tabel.
-    // Telt (nog) niet mee in Claude; staat los van d.M omdat HARMONIE geen golven heeft.
+    // Claude gebruikt deze wind zolang die er is (buildKL, nowcast); staat los van d.M omdat HARMONIE geen golven heeft.
     var hk = "_knmi_harmonie_arome_netherlands";
     d.HAR = R.wind ? { kn: omSeries(R.wind, "wind_speed_10m" + hk), g: omSeries(R.wind, "wind_gusts_10m" + hk), deg: omSeries(R.wind, "wind_direction_10m" + hk, true) } : { kn: {}, g: {}, deg: {} };
     // Temperatuur (°C), weercode en dag/nacht per model.
@@ -213,8 +213,9 @@
     if (L < 1 || L > 12) return null;
     var x = ["ms2", "k14", "j6", "l9"].map(function (k) { var m = lastMeas(d, k); return m ? m.v / 100 : null; });
     if (x.some(function (v) { return v === null; })) return null;
-    var kn = d.M.ECMWF.kn[u], deg = d.M.ECMWF.deg[u];
-    if (kn === undefined) { kn = d.M.GFS.kn[u]; deg = d.M.GFS.deg[u]; }
+    var kn = d.M.ECMWF.kn[u], deg = d.M.ECMWF.deg[u], H = d.HAR;
+    if (H && H.kn[u] !== undefined && H.deg[u] !== undefined) { kn = H.kn[u]; deg = H.deg[u]; }
+    else if (kn === undefined) { kn = d.M.GFS.kn[u]; deg = d.M.GFS.deg[u]; }
     var ws = lastMeas(d, "hkn_ws"), wd = lastMeas(d, "hkn_wd");
     if (kn === undefined || !ws || !wd) return null;
     var a = comps(kn, deg), b = comps(ws.v, wd.v), c = (d.NOWC || NOWC)[String(Math.min(L, 9))];
@@ -237,6 +238,9 @@
         raw.push(z.raw); sh.push(z); if (!w0) w0 = { kn: kn, deg: deg, g: M.g[u] };
       });
       if (!raw.length) return;
+      // Wind van Claude: KNMI HARMONIE (2 km, beter bij de kust) zolang die er is (~2,5 dag), daarna ECMWF, anders GFS.
+      var H = d.HAR;
+      if (H && H.kn[u] !== undefined && H.deg[u] !== undefined) w0 = { kn: H.kn[u], deg: H.deg[u], g: H.g[u], src: "HARMONIE" };
       // Kalibratie op Munitiestort 2 (uren met golven uit zee), per hoogteklasse van de ruwe modellen.
       var rm = raw.reduce(function (a, b) { return a + b; }, 0) / raw.length, cal = rm < 1 ? d.cal.lo : d.cal.hi;
       var base = cal * sh.reduce(function (a, z) { return a + z.h; }, 0) / sh.length;

@@ -402,7 +402,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
   <section class="card" aria-labelledby="h-read">
     <h2 id="h-read">Zo lees je de tabellen</h2>
     <ul class="plain">
-      <li>Per dag eerst een kleurenbalk met alle uren, open de dag voor de uren van Claude: score, golf met periode (het streepje is je alertgrens), wind (af = aflandig, zij = zijwaarts, aan = aanlandig) en weer. De gekleurde rand links is het getij. "Alle modellen vergelijken" opent de tabel met ECMWF, GFS en Claude naast elkaar. Bij de wind staat ook HARMONIE van het KNMI (fijn model van 2 km voor Nederland, ongeveer 2,5 dag vooruit) met de windstoten eronder; die telt nog niet mee in de score van Claude.</li>
+      <li>Per dag eerst een kleurenbalk met alle uren, open de dag voor de uren van Claude: score, golf met periode (het streepje is je alertgrens), wind (af = aflandig, zij = zijwaarts, aan = aanlandig) en weer. De gekleurde rand links is het getij. "Alle modellen vergelijken" opent de tabel met ECMWF, GFS en Claude naast elkaar. Bij de wind staat ook HARMONIE van het KNMI (fijn model van 2 km voor Nederland, ongeveer 2,5 dag vooruit) met de windstoten eronder. Claude gebruikt de wind van HARMONIE zolang die er is (ongeveer 2,5 dag vooruit) en daarna die van ECMWF.</li>
       <li>Claude telt alleen golven die naar het strand lopen. Golven die van de kust af lopen (bij aflandige wind, of als de modellen ze uit het oosten laten komen) bereiken Zandvoort niet; dan staat er "lopen van de kust af". Hoe groot dat deel is volgt uit de golfrichting van ECMWF en GFS met de gangbare cos²-richtingsspreiding. "Deining … s" is de deining van GFS die vanuit zee komt, met periode en richting.</li>
       <li>Golfrichting: bij de uren de richting waar de golven vandaan komen volgens ECMWF (pijl = waarheen), bij "deining" die van GFS. In Nu gemeten de gemeten richting van de deining (golven van 10–33 s, Rijkswaterstaat Th3) bij boei K13a, of anders Eierlandse Gat; Munitiestort 2 meet zelf geen richting. Is er geen meting, dan staat er "richting niet gemeten".</li>
       <li>"±… cm" onder de kleurenbalk: hoeveel Claude er op die afstand in de tijd gemiddeld naast zat bij Munitiestort 2, gerekend over het deel van de golven dat richting strand loopt (groen tot 12 cm, geel tot 22 cm, oranje daarboven). Dit verschijnt zodra er genoeg voorspellingen zijn afgerekend, na ongeveer een week. Claude corrigeert zichzelf daar ook een beetje mee.</li>
@@ -645,7 +645,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
       });
       h += "</tr>";
     });
-    // KNMI HARMONIE (2 km, ~2,5 dag vooruit): wind met daaronder de windstoten. Alleen ter vergelijking, niet in Claude.
+    // KNMI HARMONIE (2 km, ~2,5 dag vooruit): wind met daaronder de windstoten. Claude gebruikt deze wind zolang die er is.
     var HA = D.HAR;
     if (HA && HA.kn && Object.keys(HA.kn).length) {
       h += "<tr><th class='rn' scope='row'><i class='md md-hm' aria-hidden='true'></i>HARMONIE<small>KNMI</small></th>";

@@ -49,7 +49,7 @@ Laten zien wanneer de golven bij Zandvoort goed zijn om te golfsuppen, met een S
 
 ## Bronnen
 
-- Open-Meteo: golven ECMWF WAM en GFS Wave, wind ECMWF IFS en GFS, zontijden. Sinds 19 dec ook KNMI HARMONIE-AROME Nederland (`knmi_harmonie_arome_netherlands`, 2 km, ~2,5 dag vooruit) in dezelfde windaanvraag: alleen een rij in de windgroep van de tabel (wind + windstoten, paarse stip), als `HAR` los van `d.M` (ook in forecast.json). Telt niet mee in Claude. Windy en Windfinder zijn bewust geschrapt.
+- Open-Meteo: golven ECMWF WAM en GFS Wave, wind ECMWF IFS en GFS, zontijden. Sinds 19 dec ook KNMI HARMONIE-AROME Nederland (`knmi_harmonie_arome_netherlands`, 2 km, ~2,5 dag vooruit) in dezelfde windaanvraag: alleen een rij in de windgroep van de tabel (wind + windstoten, paarse stip), als `HAR` los van `d.M` (ook in forecast.json). Sinds 19 dec (wens gebruiker) is dit ook de wind van Claude (score, alert, nowcast) zolang HARMONIE er is, daarna ECMWF, anders GFS. Windy en Windfinder zijn bewust geschrapt.
 - Rijkswaterstaat (via `rws_fetch.py` en GitHub Actions, want geen CORS): boeien IJmuiden Munitiestort 2 (referentie, gebruiker kijkt hier zelf altijd naar), Hollandse Kust West/Noord, K14, K13a, J6, L9, Eierlandse Gat, Europlatform; wind pier IJmuiden, buitenhaven, Hollandse Kust Noord, K14; astronomisch getij.
 - Piekperiode (uit Fp, in mHz of Hz) en richting (Th3) van K14, L9 en Eierlandse Gat (`k14_fp`, `l9_fp`, `eg_fp`, `k14_dir`, `l9_dir`), zodat swell met lange periode uren eerder zichtbaar is dan bij IJmuiden. In de stationstabel kolom "Piek", vet vanaf 9 s (21 nov).
 - De gebruiker wil dat boeien verder noordwest worden gebruikt om de afname van golfhoogte richting IJmuiden te leren en de voorspelling daarop te baseren. Dat zit nu in de "nowcast" (`NOWC`) en de kalibratie.
@@ -110,6 +110,6 @@ In de code heet het model nog `Klodde` (oude naam); op het scherm staat "Claude"
 - 12 dec 2026: zeewatertemperatuur in Nu gemeten (RWS buitenhaven IJmuiden en Munitiestort 1), sw v63.
 - 11 dec 2026: wind- en golfkaart (`kaart/`, `map_job.js`, map.json) met boeimetingen (sw v61) en stroming (sw v62).
 - 16 dec 2026: kaart 4× verder uitzoombaar met grof raster buiten de Noordzee, sw v64.
-- 19 dec 2026: KNMI HARMONIE (2 km) als derde windmodel in de tabel, met windstoten; telt niet mee in Claude. sw v66.
+- 19 dec 2026: KNMI HARMONIE (2 km) als derde windmodel in de tabel, met windstoten; telt niet mee in Claude. sw v66. Daarna: Claude gebruikt de HARMONIE-wind (eerste ~2,5 dag), sw v67.
 - 19 dec 2026: gemeten windstoten pier IJmuiden in Nu gemeten en op de kaart; pierwind nu zuiver 10-minutengemiddelde (F018), sw v65.
 - 4 dec 2026: Claude voorspelde verder vooruit structureel te laag (12–72 uur: 35–56 cm). Oorzaak: kalibratie op totale golven maar toegepast op het deel richting strand, sterk afgezwakt, en afrekening tegen de volle boeiwaarde. Kalibratie en afrekening nu op het deel richting strand, correctie per termijn ruimer, aflandige uren apart bijgehouden (verif v3). Toets op 36 uur: afwijking -21 → -8 cm. sw v57. Nog open: getijregel (22 nov brak de bank alleen bij laagwater, terwijl de app daar -1 geeft), makkelijker notities doorgeven, regel tweede bank onder Claude in de tabel (projectinstructie; wacht op hoogte/tij waarbij de buitenbank breekt).
