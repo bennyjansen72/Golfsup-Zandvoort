@@ -28,6 +28,8 @@
   var M_URL = "https://marine-api.open-meteo.com/v1/marine?models=ecmwf_wam&timeformat=unixtime&forecast_days=6&hourly=wave_height,wave_direction,wave_peak_period";
   // Stroming (getij + wind + golven): Météo-France SMOC (~8 km), richting = waarheen. Op land geen waarde (cell_selection=nearest).
   var C_URL = "https://marine-api.open-meteo.com/v1/marine?timeformat=unixtime&forecast_days=6&wind_speed_unit=kn&hourly=ocean_current_velocity,ocean_current_direction";
+  // Deining (swell): GFS Wave 0,25°, eerste deiningsdeel; dezelfde bron als de deining in de app. ECMWF WAM levert geen deining apart.
+  var S_URL = "https://marine-api.open-meteo.com/v1/marine?models=ncep_gfswave025&timeformat=unixtime&forecast_days=6&hourly=swell_wave_height,swell_wave_direction,swell_wave_period";
   var VERSION = 2;
 
   // step 2 = elk tweede rasterpunt (0,5°): lichter, voor als de kaartpagina zelf moet ophalen.
@@ -197,14 +199,52 @@
     return { made: Date.now(), t0: t0, n: nn, dt: DT, g: g, u: b64(U), vv: b64(V), wh: b64(WH), wd: b64(WD), wp: b64(WP) };
   }
 
+  // Deining voor het fijne en het grove raster plus de plekken, apart ververst (eigen run).
+  async function buildSwell(getJSON, opt) {
+    opt = opt || {};
+    var pause = opt.pause == null ? 12000 : opt.pause, pf = points(G), pc = points(GC);
+    var F = await fetchMany(getJSON, S_URL, pf, "", pause);
+    if (pause) await sleep(pause);
+    var C = await fetchMany(getJSON, S_URL, pc, "", pause);
+    var SS = await fetchMany(getJSON, S_URL, SPOTS.map(function (x) { return [x.lat, x.lon]; }), "&cell_selection=sea", 0);
+    var now = Math.floor(Date.now() / 3600000) * 3600, times = F[0].hourly.time, i0 = times.indexOf(now);
+    if (i0 < 0) i0 = times.findIndex(function (t) { return t >= now; });
+    if (i0 < 0) throw new Error("geen uren vooruit");
+    var t0 = times[i0];
+    function series(json, key, deg) {
+      var tt = json.hourly.time, a = [];
+      for (var k = 0; k < HOURS; k++) { var j = tt.indexOf(t0 + k * 3600); a.push(j < 0 ? null : json.hourly[key][j]); }
+      return fillTime(a, deg);
+    }
+    function pack(R, dt) {
+      var nn = Math.ceil(HOURS / dt), N = R.length, H = new Uint8Array(nn * N), D2 = new Uint8Array(nn * N), P2 = new Uint8Array(nn * N);
+      for (var p = 0; p < N; p++) {
+        var h = series(R[p], "swell_wave_height"), d = series(R[p], "swell_wave_direction", true), per = series(R[p], "swell_wave_period");
+        for (var kk = 0; kk < nn; kk++) {
+          var k = kk * dt, o = kk * N + p, ok = h[k] != null && d[k] != null;
+          H[o] = ENC.wh(ok ? h[k] : null); D2[o] = ENC.wd(ok ? d[k] : null); P2[o] = ENC.wp(ok ? per[k] : null);
+        }
+      }
+      return { n: nn, sh: b64(H), sd: b64(D2), sp: b64(P2) };
+    }
+    var f = pack(F, 1), c = pack(C, 3);
+    var got = 0; for (var p = 0; p < F.length; p++) if (F[p].hourly.swell_wave_height.some(function (x) { return x != null; })) got++;
+    if (!got) throw new Error("geen deining in het antwoord");
+    return { made: Date.now(), t0: t0, n: f.n, g: G, sh: f.sh, sd: f.sd, sp: f.sp,
+      c: { t0: t0, n: c.n, dt: 3, g: GC, sh: c.sh, sd: c.sd, sp: c.sp },
+      spots: SPOTS.map(function (x, i) { return { id: x.id, sh: series(SS[i], "swell_wave_height").map(r2), sd: series(SS[i], "swell_wave_direction", true).map(r0), sp: series(SS[i], "swell_wave_period").map(r1) }; }) };
+  }
+
   // Uitpakken naar Float32Arrays (NaN = geen gegevens).
   function decode(P) {
     function f(s, dec) { var u = unb64(s), a = new Float32Array(u.length); for (var i = 0; i < u.length; i++) a[i] = dec(u[i]); return a; }
     return { t0: P.t0, n: P.n, g: P.g, made: P.made, src: P.src, spots: P.spots,
       u: f(P.u, DEC.uv), v: f(P.vv, DEC.uv), wh: f(P.wh, DEC.wh), wd: f(P.wd, DEC.wd), wp: f(P.wp, DEC.wp),
       cu: P.cu ? f(P.cu, DEC.cur) : null, cv: P.cv ? f(P.cv, DEC.cur) : null,
-      c: P.c ? { t0: P.c.t0, n: P.c.n, dt: P.c.dt || 1, g: P.c.g, made: P.c.made, u: f(P.c.u, DEC.uv), v: f(P.c.vv, DEC.uv), wh: f(P.c.wh, DEC.wh), wd: f(P.c.wd, DEC.wd), wp: f(P.c.wp, DEC.wp) } : null };
+      c: P.c ? { t0: P.c.t0, n: P.c.n, dt: P.c.dt || 1, g: P.c.g, made: P.c.made, u: f(P.c.u, DEC.uv), v: f(P.c.vv, DEC.uv), wh: f(P.c.wh, DEC.wh), wd: f(P.c.wd, DEC.wd), wp: f(P.c.wp, DEC.wp) } : null,
+      s: P.s ? { t0: P.s.t0, n: P.s.n, g: P.s.g, made: P.s.made, spots: P.s.spots, sh: f(P.s.sh, DEC.wh), sd: f(P.s.sd, DEC.wd), sp: f(P.s.sp, DEC.wp),
+        c: { t0: P.s.c.t0, n: P.s.c.n, dt: P.s.c.dt, g: P.s.c.g, sh: f(P.s.c.sh, DEC.wh), sd: f(P.s.c.sd, DEC.wd), sp: f(P.s.c.sp, DEC.wp) } } : null };
   }
 
-  return { G: G, SPOTS: SPOTS, HOURS: HOURS, VERSION: VERSION, GC: GC, build: build, buildCoarse: buildCoarse, decode: decode, points: points };
+  return { G: G, SPOTS: SPOTS, HOURS: HOURS, VERSION: VERSION, GC: GC, build: build, buildCoarse: buildCoarse, buildSwell: buildSwell, decode: decode, points: points };
 });

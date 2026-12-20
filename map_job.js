@@ -31,16 +31,31 @@ const MAX_AGE_C = 11.5 * 3600e3;   // grof raster (ver uitzoomen): twee keer per
   try { old = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { /* nog geen kaart */ }
   const needFine = !old || old.v !== K.VERSION || Date.now() - old.made >= MAX_AGE;
   const needCoarse = !old || !old.c || Date.now() - old.c.made >= MAX_AGE_C;
+  // Mislukt de deining, dan 3 uur niet opnieuw proberen (anders komt het grove raster nooit aan de beurt).
+  const needSwell = !old || ((!old.s || Date.now() - old.s.made >= MAX_AGE) && !(old.sTry && Date.now() - old.sTry < 3 * 3600e3));
   // Per run hoogstens één van de twee ophalen, zodat de taak niet te lang duurt.
   if (needFine) {
     try {
       const P = await K.build(getJSON);
       if (P.n < 24) { console.log("Te weinig uren (" + P.n + "), map.json niet bijgewerkt."); return; }
       if (old && old.c && Date.now() - old.c.made < 36 * 3600e3) P.c = old.c;   // grof raster van een eerdere run houden
+      if (old && old.s && Date.now() - old.s.made < 24 * 3600e3) P.s = old.s;   // deining ook
       fs.writeFileSync(file, JSON.stringify(P));
       console.log("map.json: " + P.n + " uren, " + Math.round(fs.statSync(file).size / 1024) + " kB");
     } catch (e) {
       console.log("Kaart niet gelukt:", e.message, "(vorige map.json blijft staan)");
+    }
+  } else if (needSwell) {
+    try {
+      const s = await K.buildSwell(getJSON);
+      old.s = s; delete old.sTry;
+      fs.writeFileSync(file, JSON.stringify(old));
+      console.log("map.json: deining bijgewerkt, " + Math.round(fs.statSync(file).size / 1024) + " kB");
+    } catch (e) {
+      console.log("Deining niet gelukt:", e.message, "(vorige blijft staan)");
+      old.sTry = Date.now();
+      if (old.s && Date.now() - old.s.made > 24 * 3600e3) delete old.s;
+      fs.writeFileSync(file, JSON.stringify(old));
     }
   } else if (needCoarse) {
     try {

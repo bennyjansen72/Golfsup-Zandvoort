@@ -9,16 +9,20 @@
   var SCALES = {
     waves: { unit: "m", max: 6, ticks: [0, 0.3, 0.8, 1.2, 2, 3, 4, 6],
       stops: [[0, "#24457a"], [0.4, "#2b6fae"], [0.65, "#2a9fb8"], [0.8, "#2fbf8f"], [1.1, "#7fd35a"], [1.5, "#e9d43e"], [2, "#f29a2e"], [3, "#dc4a3c"], [4.2, "#a8287f"], [6, "#e6a6e4"]] },
+    swell: null,
     current: { unit: "kn", max: 3, ticks: [0, 0.2, 0.5, 1, 1.5, 2, 3],
       stops: [[0, "#1d2b5e"], [0.2, "#26509a"], [0.5, "#2a8fc0"], [0.8, "#33bfae"], [1.1, "#8fd14f"], [1.5, "#e9d43e"], [2, "#f29a2e"], [3, "#dc4a3c"]] },
     wind: { unit: "kn", max: 50, ticks: [0, 5, 10, 15, 20, 30, 40, 50],
       stops: [[0, "#3c4f9e"], [5, "#3a86c0"], [10, "#3fb08e"], [15, "#87cc4f"], [20, "#e8cf3c"], [25, "#f2952c"], [30, "#d9453a"], [40, "#a6267f"], [50, "#e6a6e4"]] }
   };
+  SCALES.swell = SCALES.waves;   // deining: zelfde kleuren als golven
   var LVL = { zv: 4, dh: 6, sc: 6, ep: 6, k13: 6, eg: 8, nw: 8, hh: 8, ij: 9, wz: 9, pe: 9 };
 
   var D = null;          // uitgepakte kaartgegevens
   var WF = null;         // golfhoogte, aan de kust een rasterpunt doorgetrokken (voor de kleur)
   var CUF = null, CVF = null;   // stroming u/v (kn, waarheen), aan de kust doorgetrokken
+  var WU = null, WV = null;     // golfrichting als vector (waarheen), lengte naar de periode: streepjes in de stand Golven
+  var SHF = null, SU = null, SV = null, SPF = null, SDF = null;   // deining (GFS), op de tijdas van het fijne raster
   var KL = null;         // Claude-voorspelling Zandvoort (forecast.json), per uur
   var layer = "waves", tf = 0, playing = false, lastT = 0, sel = null, tapMarker = null, spotMarkers = [];
   var land = null, landPath = null;
@@ -135,7 +139,7 @@
     var fxs = new Float32Array(ow), fys = new Float32Array(oh);
     for (var x = 0; x < ow; x++) fxs[x] = (colLon[Math.min(W, x * SC + 1)] - g.lon0) / g.d;
     for (var y = 0; y < oh; y++) fys[y] = (rowLat[Math.min(H, y * SC + 1)] - g.lat0) / g.d;
-    var alpha = layer === "wind" ? 190 : 215;
+    var alpha = layer === "wind" ? 190 : 215, HF = layer === "swell" ? SHF : WF;
     for (y = 0; y < oh; y++) {
       var fy = fys[y], rowIn = fy >= 0 && fy <= g.ny - 1;
       if (!rowIn && !D.c) continue;
@@ -145,7 +149,7 @@
         if (!rowIn || fx < 0 || fx > g.nx - 1) {   // buiten het fijne raster: grof raster
           if (!D.c || layer === "current") continue;
           var la = rowLat[Math.min(H, y * SC + 1)], lo = colLon[Math.min(W, x * SC + 1)];
-          if (layer === "waves") v = sample(WF, la, lo, tf);
+          if (layer === "waves" || layer === "swell") v = sample(HF, la, lo, tf);
           else { var u2 = sample(D.u, la, lo, tf), w2 = sample(D.v, la, lo, tf); v = Math.sqrt(u2 * u2 + w2 * w2); }
           if (v !== v) continue;
           var i2 = Math.min(511, Math.max(0, Math.round(Math.sqrt(Math.max(0, v) / S.max) * 511))) * 3, p2 = (y * ow + x) * 4;
@@ -153,7 +157,7 @@
           continue;
         }
         var ix = Math.min(Math.floor(fx), g.nx - 2), dx = fx - ix, b = iy * g.nx + ix;
-        if (layer === "waves") v = lerpT(WF, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt);
+        if (layer === "waves" || layer === "swell") v = lerpT(HF, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt);
         else if (layer === "current") { var cu = lerpT(CUF, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt), cv = lerpT(CVF, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt); v = Math.sqrt(cu * cu + cv * cv); }
         else { var u = lerpT(D.u, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt), w = lerpT(D.v, k0 * N + b, k1 * N + b, g.nx, dx, dy, dt); v = Math.sqrt(u * u + w * w); }
         if (v !== v) continue;
@@ -198,13 +202,14 @@
     pctx.fillStyle = "rgba(0,0,0,0.9)"; pctx.fillRect(0, 0, pc.width, pc.height);
     pctx.globalCompositeOperation = "source-over";
     pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    pctx.lineWidth = 1.2; pctx.strokeStyle = layer === "waves" ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.9)";
+    pctx.lineWidth = 1.2; pctx.strokeStyle = layer === "waves" || layer === "swell" ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.9)";
     pctx.beginPath();
     for (var i = 0; i < P.length; i++) {
       var p = P[i];
       if (++p.a > 90 || p.x < 0 || p.y < 0 || p.x >= W || p.y >= H) { respawn(p); continue; }
       var lat = rowLat[p.y | 0], lon = colLon[p.x | 0];
-      var cur = layer === "current", u = sample(cur ? CUF : D.u, lat, lon, tf), v = sample(cur ? CVF : D.v, lat, lon, tf);
+      var cur = layer === "current", fu = cur ? CUF : layer === "waves" ? WU : layer === "swell" ? SU : D.u, fv = cur ? CVF : layer === "waves" ? WV : layer === "swell" ? SV : D.v;
+      var u = sample(fu, lat, lon, tf), v = sample(fv, lat, lon, tf);
       if (cur) { u *= 10; v *= 10; }   // stroming is veel trager dan wind: streepjes 10× zo snel laten lopen
       if (u !== u || v !== v) { respawn(p); continue; }
       var nx = p.x + u * SPD, ny = p.y - v * SPD;
@@ -289,6 +294,11 @@
   function arrow(deg, color) {   // pijl in de richting waar de wind heen waait
     return '<svg class="arr" viewBox="0 0 12 12" style="transform:rotate(' + Math.round(deg + 180) + 'deg)"><path d="M6 1l4 9-4-2.4L2 10z" fill="' + (color || "#fff") + '"/></svg>';
   }
+  function spotSwell(s, k) {
+    if (!D.s || !D.s.spots) return null;
+    var ss = D.s.spots.filter(function (x) { return x.id === s.id; })[0], j = Math.round(k + (D.t0 - D.s.t0) / 3600);
+    return ss && j >= 0 && j < ss.sh.length && ss.sh[j] != null ? { sh: ss.sh[j], sd: ss.sd[j], sp: ss.sp[j] } : null;
+  }
   function spotAt(s, k) { k = Math.round(k); return { wh: s.wh[k], wp: s.wp[k], wd: s.wd[k], ws: s.ws[k], wdir: s.wdir[k], gu: s.gu[k], cs: s.cs ? s.cs[k] : null, cd: s.cd ? s.cd[k] : null }; }
   // Stroming langs de kust (kust ≈ 20°): positief = noordwaarts (vloed).
   function curTxt(cs, cd, coast) {
@@ -317,7 +327,8 @@
       if (!map.hasLayer(m)) m.addTo(map);
       var v = spotAt(s, tf), el = m.getElement(); if (!el) return;
       var wv = v.wh == null ? "–" : nf(v.wh, 1) + " m";
-      var wn = layer === "current" && v.cs != null ? curArrow(v.cd) + nf(v.cs, 1) + " kn" : v.ws == null ? "–" : arrow(v.wdir) + Math.round(v.ws) + " kn";
+      if (layer === "swell") { var sw = spotSwell(s, tf); wv = sw ? nf(sw.sh, 1) + " m" : "–"; }
+      var wn = layer === "swell" ? (sw && sw.sp != null ? arrow(sw.sd, "#9FD8FF") + nf(sw.sp, 0) + " s" : "") : layer === "current" && v.cs != null ? curArrow(v.cd) + nf(v.cs, 1) + " kn" : v.ws == null ? "–" : arrow(v.wdir) + Math.round(v.ws) + " kn";
       el.innerHTML = '<div class="pin"></div><div class="pill"><b>' + s.name + '</b><span class="wv">' + wv + '</span><span class="wn">' + wn + "</span></div>";
       if (s.main) m.setZIndexOffset(1000);
     });
@@ -449,6 +460,8 @@
       (v.wp == null || v.wp !== v.wp ? "" : " · " + nf(v.wp, 1) + " s") + (v.wd == null || v.wd !== v.wd ? "" : " · uit " + comp(v.wd))) + "</span></div>";
     h += '<div class="row"><span>Wind</span><span>' + (v.ws == null ? "–" : '<span class="big">' + Math.round(v.ws) + " kn</span> " + arrow(v.wdir, "#A9C4CF") + " uit " + comp(v.wdir) +
       (v.gu == null ? "" : " · stoten " + Math.round(v.gu) + " kn")) + "</span></div>";
+    var sw2 = sel.spot ? spotSwell(sel.spot, k) : swellAt(sel.ll.lat, sel.ll.lng, k);
+    if (sw2) h += '<div class="row"><span>Deining</span><span>' + (layer === "swell" ? '<span class="big">' + nf(sw2.sh, 1) + " m</span>" : nf(sw2.sh, 1) + " m") + (sw2.sp != null ? " · " + nf(sw2.sp, 1) + " s" : "") + (sw2.sd != null ? " · uit " + comp(sw2.sd) : "") + ' <small class="mut">GFS</small></span></div>';
     if (v.cs != null && v.cs === v.cs) h += '<div class="row"><span>Stroming</span><span>' + curArrow(v.cd) + " " + curTxt(v.cs, v.cd, sel.spot && !sel.spot.sea) + "</span></div>";
     if (sel.spot && sel.spot.main && KL) {
       var c = KL[String(Math.round(u / 3600))];
@@ -457,6 +470,12 @@
     h += '<div class="note">' + fmtT(u, { weekday: "long", day: "numeric", month: "long" }) + " " + fmtT(u, { hour: "2-digit", minute: "2-digit" }) + " · " + note + "</div>";
     el.innerHTML = h; el.hidden = false;
     el.querySelector(".x").onclick = function () { sel = null; if (tapMarker) { map.removeLayer(tapMarker); tapMarker = null; } el.hidden = true; };
+  }
+  function swellAt(lat, lon, k) {
+    if (!SHF) return null;
+    var hh = sample(SHF, lat, lon, k), u = sample(SU, lat, lon, k), w = sample(SV, lat, lon, k), pp = sample(SPF, lat, lon, k);
+    if (hh !== hh || u !== u) return null;
+    return { sh: hh, sp: pp === pp ? pp : null, sd: (Math.atan2(-u, -w) * 180 / Math.PI + 360) % 360 };
   }
   function dirSample(lat, lon, k) {   // golfrichting als gemiddelde van vectoren (geen 350° + 10° = 180°)
     var g = D.g, fy = Math.round((lat - g.lat0) / g.d), fx = Math.round((lon - g.lon0) / g.d), sx = 0, sy = 0, c = 0, N = g.nx * g.ny;
@@ -468,12 +487,45 @@
     return c ? (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360 : NaN;
   }
 
+  // Richting (waar golven vandaan komen) naar een vector waarheen ze lopen; lengte groeit met de periode,
+  // zodat lange deining sneller over de kaart trekt (zoals echte golfgroepen).
+  function dirVec(dir, per) {
+    var U = new Float32Array(dir.length), V = new Float32Array(dir.length);
+    for (var i = 0; i < dir.length; i++) {
+      var d = dir[i]; if (d !== d) { U[i] = V[i] = NaN; continue; }
+      var p = per && per[i] === per[i] ? per[i] : 8, m = 3 + 1.1 * p, r = d * Math.PI / 180;
+      U[i] = -m * Math.sin(r); V[i] = -m * Math.cos(r);
+    }
+    return [U, V];
+  }
+  // Tijdas verschuiven: bron met eigen begintijd naar de uren van de kaart (ontbrekend = NaN).
+  function shift(src, N, nSrc, off, nDst) {
+    var out = new Float32Array(nDst * N).fill(NaN);
+    for (var k = 0; k < nDst; k++) { var j = k + off; if (j < 0 || j >= nSrc) continue; out.set(src.subarray(j * N, (j + 1) * N), k * N); }
+    return out;
+  }
+
   // ---------- Laden ----------
   function getJSON(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function start(P, fromApp) {
     D = KGRID.decode(P); WF = extendWaves();
     COARSE = new Map();
     if (D.c) { [["u", D.u], ["v", D.v], ["wh", D.wh], ["wp", D.wp]].forEach(function (x) { COARSE.set(x[1], D.c[x[0]]); }); COARSE.set(WF, extendWaves(D.c.wh, D.c)); }
+    var wv = dirVec(D.wd, D.wp); WU = wv[0]; WV = wv[1];
+    if (D.c) { var wc = dirVec(D.c.wd, D.c.wp); COARSE.set(WU, wc[0]); COARSE.set(WV, wc[1]); }
+    SHF = SU = SV = SPF = null;
+    if (D.s) {
+      var N = D.g.nx * D.g.ny, off = Math.round((D.t0 - D.s.t0) / 3600);
+      var sh = shift(D.s.sh, N, D.s.n, off, D.n), sd = shift(D.s.sd, N, D.s.n, off, D.n);
+      SPF = shift(D.s.sp, N, D.s.n, off, D.n); SHF = extendWaves(sh);
+      var sv = dirVec(sd, SPF); SU = sv[0]; SV = sv[1];
+      if (D.c && D.s.c) {
+        var Nc = D.c.g.nx * D.c.g.ny, oc = Math.round((D.c.t0 - D.s.c.t0) / 3600 / D.c.dt);
+        var csh = shift(D.s.c.sh, Nc, D.s.c.n, oc, D.c.n), csp = shift(D.s.c.sp, Nc, D.s.c.n, oc, D.c.n), cv2 = dirVec(shift(D.s.c.sd, Nc, D.s.c.n, oc, D.c.n), csp);
+        COARSE.set(SHF, extendWaves(csh, D.c)); COARSE.set(SPF, csp); COARSE.set(SU, cv2[0]); COARSE.set(SV, cv2[1]);
+      }
+    }
+    var sb = document.querySelector('[data-layer="swell"]'); if (sb) sb.hidden = !SHF;
     if (D.cu) { CUF = extendWaves(D.cu); CVF = extendWaves(D.cv); }
     else { var cb = document.querySelector('[data-layer="current"]'); if (cb) cb.hidden = true; }
     $("msg").hidden = true;
