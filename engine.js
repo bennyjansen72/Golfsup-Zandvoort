@@ -152,8 +152,13 @@
       });
     }
     if (!parts.length) parts.push({ k: "totaal", h: M.h[u], p: M.p[u], dir: M.dir[u], F: shoreFrac(M.dir[u]) });
+    // 21 dec: windgolven en deining samen kunnen niet meer energie hebben dan het GFS-totaal. In sommige uren geeft
+    // GFS (via Open-Meteo) dezelfde golven in beide delen op (21 dec 14:00: 1,00 en 1,04 m, totaal 1,00 m), wat een
+    // valse piek gaf. Dan beide delen in verhouding terugschalen; tot 2% verschil is afronding.
+    var S = 0; parts.forEach(function (x) { S += x.h * x.h; });
+    var T = M.h[u] * M.h[u], q = T > 0 && S > T * 1.04 ? T / S : 1;
     var E = 0, ET = 0, Ep = 0;
-    parts.forEach(function (x) { var e = x.h * x.h * x.F; E += e; if (x.p) { ET += e * x.p; Ep += e; } });
+    parts.forEach(function (x) { var e = x.h * x.h * x.F * q; E += e; if (x.p) { ET += e * x.p; Ep += e; } });
     return { h: Math.sqrt(E), p: Ep > 0 ? ET / Ep : undefined, raw: M.h[u], parts: parts };
   }
 
@@ -162,11 +167,16 @@
 
   function lastMeas(d, k, maxAge) { var o = d.meas[k]; if (!o || d.end === null) return null; for (var u = d.end; u >= d.end - (maxAge || 2); u--) { if (o[u] !== undefined) return { u: u, v: o[u] }; } return null; }
 
-  // Kalibratie: meting MS2 gedeeld door het gemiddelde van de twee golfmodellen, per golfklasse, naar 1 getrokken bij weinig uren.
+  // Kalibratiefactor bij een ruwe modelhoogte (m): geleidelijk, zonder sprong tussen hoogteklassen.
+  function calFactor(cal, rm) { return Math.min(1.8, Math.max(0.8, cal.k + cal.a / Math.max(0.1, rm))); }
+
+  // Kalibratie: meting MS2 tegen het gemiddelde van de twee golfmodellen over de afgelopen 7 dagen. Sinds 21 dec een
+  // rechte lijn (meting = k x model + a) in plaats van twee losse factoren onder en boven 1 m: die gaven een sprong
+  // rond 1 m, en een klasse zonder uren in de afgelopen week kreeg helemaal geen correctie.
   function calibrate(d) {
-    d.cal = { lo: 1, hi: 1, nlo: 0, nhi: 0, rawlo: null, rawhi: null, err: {} };
+    d.cal = { k: 1, a: 0, n: 0, err: {} };
     var ms = d.meas.ms2; if (!ms) return;
-    var c = { lo: [0, 0, 0], hi: [0, 0, 0] }, er = { ECMWF: [0, 0, 0], GFS: [0, 0, 0] }, now = nowU();
+    var n = 0, X = 0, Y = 0, XX = 0, XY = 0, er = { ECMWF: [0, 0, 0], GFS: [0, 0, 0] }, now = nowU();
     Object.keys(ms).map(Number).forEach(function (u) {
       if (u > now) return;
       var a = ms[u] / 100, e = d.M.ECMWF.h[u], g = d.M.GFS.h[u];
@@ -179,14 +189,16 @@
       // afgeleid: deel richting strand van de boei (x √F, zoals in de nowcast) gedeeld door het deel richting strand
       // van de modellen. Vroeger: boei totaal / modellen totaal, en dat dan toegepast op het (kleinere) deel richting strand.
       var se = shore(d, "ECMWF", u), sg = shore(d, "GFS", u); if (!se || !sg) return;
-      var m = (e + g) / 2, k = m < 1 ? "lo" : "hi";
-      c[k][0] += a * Math.sqrt(shoreFrac(d.M.ECMWF.dir[u])); c[k][1] += (se.h + sg.h) / 2; c[k][2]++;
+      var x = (se.h + sg.h) / 2, y = a * Math.sqrt(shoreFrac(d.M.ECMWF.dir[u]));
+      n++; X += x; Y += y; XX += x * x; XY += x * y;
     });
-    ["lo", "hi"].forEach(function (k) {
-      var x = c[k]; d.cal["n" + k] = x[2];
-      // Afzwakken bij weinig uren: n/(n+12) (was n/(n+48), waardoor ruim de helft van de gemeten correctie wegviel).
-      if (x[2] && x[1] > 0) { var raw = x[0] / x[1]; d.cal["raw" + k] = raw; d.cal[k] = Math.min(1.8, Math.max(0.8, 1 + (raw - 1) * x[2] / (x[2] + 12))); }
-    });
+    if (n && X > 0) {
+      // Eerst één factor, afgezwakt bij weinig uren: n/(n+12). Daarna de lijn door wat overblijft (rest = a + b x model),
+      // licht naar nul getrokken (ridge, 10 uur) zodat een week met bijna gelijke golven geen scheve lijn geeft.
+      var f = Math.min(1.8, Math.max(0.8, 1 + (Y / X - 1) * n / (n + 12)));
+      var RY = Y - f * X, RXY = XY - f * XX, A = n + 10, B = XX + 10, det = A * B - X * X;
+      d.cal.a = (RY * B - X * RXY) / det; d.cal.k = f + (A * RXY - X * RY) / det; d.cal.n = n;
+    }
     d.cal.err = er;
   }
 
@@ -241,14 +253,15 @@
       // Wind van Claude: KNMI HARMONIE (2 km, beter bij de kust) zolang die er is (~2,5 dag), daarna ECMWF, anders GFS.
       var H = d.HAR;
       if (H && H.kn[u] !== undefined && H.deg[u] !== undefined) w0 = { kn: H.kn[u], deg: H.deg[u], g: H.g[u], src: "HARMONIE" };
-      // Kalibratie op Munitiestort 2 (uren met golven uit zee), per hoogteklasse van de ruwe modellen.
-      var rm = raw.reduce(function (a, b) { return a + b; }, 0) / raw.length, cal = rm < 1 ? d.cal.lo : d.cal.hi;
+      // Kalibratie op Munitiestort 2 (uren met golven uit zee), geleidelijk met de hoogte van de ruwe modellen.
+      var rm = raw.reduce(function (a, b) { return a + b; }, 0) / raw.length, cal = calFactor(d.cal, rm);
       var base = cal * sh.reduce(function (a, z) { return a + z.h; }, 0) / sh.length;
       var E = 0, ET = 0;
       sh.forEach(function (z) { if (z.p) { E += z.h * z.h; ET += z.h * z.h * z.p; } });
       var pv = E > 0 ? ET / E : undefined;
-      var ph = phase(d, u), hi = base >= 1;
-      var f = ph === "push" ? (hi ? TF.pushhi : TF.push) : ph === "ebb" ? (hi ? TF.ebbhi : TF.ebb) : ph === "low" ? (hi ? TF.lowhi : TF.low) : TF.rise;
+      // Getijfactor: onder 1 m sterker dan erboven, geleidelijk tussen 0,8 en 1,2 m (was een sprong bij 1 m).
+      var ph = phase(d, u), hi = Math.max(0, Math.min(1, (base - 0.8) / 0.4)), mix = function (lo, up) { return lo + (up - lo) * hi; };
+      var f = ph === "push" ? mix(TF.push, TF.pushhi) : ph === "ebb" ? mix(TF.ebb, TF.ebbhi) : ph === "low" ? mix(TF.low, TF.lowhi) : TF.rise;
       var mod = base * f, nc = nowcast(d, u);
       // De boei meet ook golven die van de kust af lopen: alleen het deel richting strand telt (zelfde F als het model).
       var Fe = shoreFrac(d.M.ECMWF.dir[u]);
@@ -490,7 +503,7 @@
   }
 
   var E = { TZ: TZ, URLS: URLS, NAMES: NAMES, MODELS: MODELS, LIM0: LIM0, LEADS: LEADS, kind: kind, compass: compass, local: local, nowU: nowU, score: score, omSeries: omSeries, omVals: omVals, wxRank: wxRank,
-    build: build, measFrom: measFrom, shore: shore, shoreFrac: shoreFrac, seaSide: seaSide, phase: phase, lastMeas: lastMeas, energy: energy, cell: cell, hourCell: hourCell, darkU: darkU, alertRuns: alertRuns,
+    build: build, measFrom: measFrom, shore: shore, calFactor: calFactor, shoreFrac: shoreFrac, seaSide: seaSide, phase: phase, lastMeas: lastMeas, energy: energy, cell: cell, hourCell: hourCell, darkU: darkU, alertRuns: alertRuns,
     leadStat: leadStat, applyLeadBias: applyLeadBias, verifyStep: verifyStep, windVerifyStep: windVerifyStep, windStats: windStats, pack: pack, unpack: unpack, validNowc: validNowc, nowcInfo: nowcInfo, NOWC: NOWC };
   if (typeof module !== "undefined" && module.exports) module.exports = E; else root.GolfEngine = E;
 })(typeof self !== "undefined" ? self : this);

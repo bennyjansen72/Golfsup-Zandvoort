@@ -6,7 +6,7 @@ async function j(u) { const r = await fetch(u); if (!r.ok) throw new Error(u + "
   const R = { rws: await j("https://raw.githubusercontent.com/bennyjansen72/Golfsup-Zandvoort/data/rws.json") };
   for (const k of ["ec", "gf", "wind", "cur", "now"]) R[k] = await j(N.URLS[k]);
   const dn = N.build(R), dold = O.build(R), L = N.LIM0, now = N.nowU();
-  console.log("kalibratie oud", JSON.stringify({ lo: dold.cal.lo, hi: dold.cal.hi, n: dold.cal.nlo + dold.cal.nhi }), "nieuw", JSON.stringify({ lo: dn.cal.lo, hi: dn.cal.hi, nlo: dn.cal.nlo, nhi: dn.cal.nhi, rawlo: dn.cal.rawlo }));
+  console.log("kalibratie oud", JSON.stringify({ lo: dold.cal.lo, hi: dold.cal.hi, n: dold.cal.nlo + dold.cal.nhi }), "nieuw", JSON.stringify({ k: dn.cal.k, a: dn.cal.a, n: dn.cal.n }));
   // Terugblik: alleen uren met golven uit zee (daar is de boei een maat voor het strand).
   const ms = dn.meas.ms2 || {}; let n = 0, eo = 0, en = 0, bo = 0, bn = 0;
   Object.keys(ms).map(Number).forEach((u) => {
