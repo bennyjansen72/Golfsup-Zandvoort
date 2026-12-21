@@ -7,11 +7,13 @@ name: Rijkswaterstaat-metingen
 
 on:
   schedule:
-    - cron: "2,17,32,47 * * * *"   # elk kwartier; GitHub slaat geplande runs soms over
+    - cron: "2,17,32,47 * * * *"   # elk kwartier; GitHub slaat geplande runs vaak over (soms uren)
+                                   # daarom start elke run zelf de volgende (laatste stap); dit schema is de reserve
   workflow_dispatch: {}      # handmatig starten via het tabblad Actions
 
 permissions:
   contents: write
+  actions: write   # om zelf de volgende run te starten
 
 concurrency:
   group: rws
@@ -22,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30   # ruimte voor het wekelijks bijstellen van de boeivoorspelling
     steps:
+      - name: Begintijd onthouden
+        run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - name: Vorige metingen ophalen
         run: |
@@ -72,3 +76,17 @@ jobs:
           for f in forecast.json verif.json windverif.json meldingen.json nowc.json nowc_data.json map.json watertemp.json; do [ -f $f ] && git add $f; done; true
           git commit -q -m "Metingen Rijkswaterstaat"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+      - name: Volgende run over een kwartier starten
+        if: ${{ !cancelled() }}   # ook als er hierboven iets misging (anders breekt de keten); handmatig annuleren stopt de keten
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Wacht tot een kwartier na de start van deze run en start dan zelf de volgende run.
+          # Staat er al een run klaar (bijvoorbeeld van het schema), dan neemt die het over.
+          wacht=$(( T0 + 900 - 20 - $(date +%s) ))
+          [ "$wacht" -gt 0 ] && sleep "$wacht"
+          ander=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/rws.yml/runs?per_page=20" \
+            --jq "[.workflow_runs[] | select(.status != \"completed\" and .id != ${GITHUB_RUN_ID})] | length")
+          if [ "${ander:-0}" -gt 0 ]; then echo "Er staat al een run klaar"; exit 0; fi
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/rws.yml/dispatches" -f ref="${GITHUB_REF_NAME}"
+          echo "Volgende run gestart"
