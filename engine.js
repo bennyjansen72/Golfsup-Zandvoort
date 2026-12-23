@@ -466,6 +466,103 @@
     return any ? { since: W.since, b: out } : { since: W.since, b: null };
   }
 
+  // ---------- Zekerheid met uitleg (23 dec) ----------
+  // Kans dat de golven boven de alertgrens uitkomen: de voorspelde golf met een normale spreiding eromheen. De spreiding
+  // is de vaste lijn hieronder, die langzaam overgaat in de bijgehouden fout per termijn (stats uit verif.json).
+  // Toets (23 dec): 486 herrekende voorspellingen van 26 nov tot 23 dec, zie "Zekerheid met uitleg" in CLAUDE.md.
+  // Hoe ver ECMWF en GFS uiteen liggen maakte het percentage niet beter en zit er daarom niet in, wel in de uitleg.
+  function spreadAt(d, lead) {
+    var L = Math.max(1, lead), sd = 0.19 * Math.sqrt(1 + L / 24), st = d.stats;
+    var ks = Object.keys(st || {}).map(Number).sort(function (a, b) { return a - b; });
+    if (!ks.length) return sd;
+    var lo = ks[0], hi = ks[ks.length - 1];
+    ks.forEach(function (k) { if (k <= L) lo = k; }); ks.slice().reverse().forEach(function (k) { if (k >= L) hi = k; });
+    var f = hi > lo ? Math.max(0, Math.min(1, (L - lo) / (hi - lo))) : 0, a = st[lo], b = st[hi], n = Math.min(a.n, b.n), w = n / (n + 200);
+    // Bij een normale verdeling is de standaardafwijking 1,25 x de gemiddelde absolute fout.
+    return w * 1.25 * (a.mae + (b.mae - a.mae) * f) + (1 - w) * sd;
+  }
+  function normCdf(z) { // Abramowitz en Stegun 26.2.17
+    var t = 1 / (1 + 0.2316419 * Math.abs(z)), q = Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    return z >= 0 ? 1 - q : q;
+  }
+  // Kans (0,05 tot 0,95) dat de golf in deze uren gemiddeld boven lim uitkomt; null voor voorbije uren.
+  function chance(d, us, lim) {
+    us = [].concat(us).filter(function (u) { return d.KL[u] && u + 1 > nowU(); });
+    if (!us.length) return null;
+    var h = 0, L = 0; us.forEach(function (u) { h += d.KL[u].h / us.length; L += (u - nowU()) / us.length; });
+    var sd = spreadAt(d, L);
+    return { p: Math.max(0.05, Math.min(0.95, normCdf((h - lim) / sd))), h: h, lead: L, mae: sd / 1.25, us: us };
+  }
+  // Eerdere voorspelling voor hetzelfde uur, minstens 9 uur ouder (uit verif.json), om te zien of de verwachting verspringt.
+  function prevOf(d, V, from) {
+    var out = {}, P = (V && V.pend) || {};
+    Object.keys(P).forEach(function (k) {
+      var u = Number(k), b = null; if (u < from || !d.KL[k]) return;
+      P[k].forEach(function (r) { if (r[0] >= u - from + 9 && (!b || r[0] < b[0])) b = r; });
+      if (b) out[k] = [b[0], +b[1].toFixed(2)];
+    });
+    return out;
+  }
+  function m1(x) { return x.toFixed(1).replace(".", ","); }
+  function avg(a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; }
+  // Kans plus uitleg voor een blok uren: why = wat de verwachting steunt, but = wat hem kan verstoren.
+  // Alleen omstandigheden waarbij de voorspelling er in de toets vaker naast zat, plus de wind (die bepaalt de score mee).
+  function outlook(d, us0, Lm) {
+    Lm = Lm || LIM0;
+    var c = chance(d, us0, Lm.wave); if (!c) return null;
+    var us = c.us, up = c.p >= 0.5, why = [], but = [], lim = m1(Lm.wave) + " m", cm = function (x) { return Math.round(x * 100) + " cm"; };
+    var off = Math.abs(c.h - Lm.wave), side = up ? "boven" : "onder";
+    (off >= c.mae ? why : but).push((off >= c.mae ? "" : "Kleine marge: ") + "Claude verwacht " + (us.length > 1 ? "gemiddeld " : "") + m1(c.h) + " m, " + cm(off) + " " + side + " je grens. Op deze afstand zit Claude er gemiddeld " + cm(c.mae) + " naast.");
+    // Golfmodellen, na dezelfde kalibratie als Claude zodat ze met de grens te vergelijken zijn.
+    var mv = ["ECMWF", "GFS"].map(function (m) {
+      var v = us.map(function (u) { var z = shore(d, m, u); return z && d.cal ? z.h * calFactor(d.cal, d.KL[u].raw) : null; }).filter(function (x) { return x !== null; });
+      return v.length ? avg(v) : null;
+    });
+    if (mv[0] !== null && mv[1] !== null) {
+      var e = mv[0], g = mv[1], same = (e > Lm.wave) === up && (g > Lm.wave) === up, t = "ECMWF " + m1(e) + " m, GFS " + m1(g) + " m";
+      if (same) why.push("Beide golfmodellen komen na correctie " + side + " " + lim + " uit (" + t + ").");
+      if (Math.abs(e - g) > 0.3) but.push("De golfmodellen liggen ver uiteen (" + t + ").");
+      else if (!same) but.push("De golfmodellen zitten niet allebei " + side + " " + lim + " (" + t + ").");
+    }
+    var ms = lastMeas(d, "ms2", 3), nc = us.filter(function (u) { return d.KL[u].nc && d.KL[u].nc.w > 0; });
+    if (ms && nc.length) {
+      var mh = ms.v / 100 * Math.sqrt(d.KL[nc[0]].Fe), ok = (mh > Lm.wave) === up;
+      (ok ? why : but).push("De boeien tellen mee: bij Munitiestort 2 loopt nu " + m1(mh) + " m richting strand" + (ok ? "." : ", nog " + (up ? "onder" : "boven") + " je grens."));
+    }
+    // Verspringt de verwachting tussen opeenvolgende berekeningen? Vergelijk zonder de correctie per termijn.
+    var pu = us.filter(function (u) { return d.prev && d.prev[u]; });
+    if (pu.length) {
+      var ago = "een berekening van ongeveer " + Math.round(avg(pu.map(function (u) { return d.prev[u][0] - (u - nowU()); }))) + " uur eerder";
+      var was = avg(pu.map(function (u) { return d.prev[u][1]; })), is = avg(pu.map(function (u) { return d.KL[u].h + (d.KL[u].lb || 0); }));
+      if (Math.abs(is - was) > 0.25) but.push("De verwachting is versprongen: " + ago + " gaf " + m1(was) + " m, nu " + m1(is) + " m.");
+      else if (Math.abs(is - was) < 0.15) why.push("De verwachting is stabiel: " + ago + " gaf ook ongeveer " + m1(was) + " m.");
+    }
+    if (up) {
+      var gr = null;
+      us.forEach(function (u) { var a = d.KL[u - 6], b = d.KL[u]; if (a && b.h - a.h >= 0.25 && (!gr || b.h - a.h > gr.d)) gr = { u: u, d: b.h - a.h, a: a, b: b }; });
+      if (gr) {
+        var turn = gr.a.w && gr.b.w && gr.b.w.kn >= 5 && angDiff(gr.a.w.deg, gr.b.w.deg) > 45, tl = local(gr.u).h;
+        but.push("De golven moeten nog groeien, van " + m1(gr.a.h) + " naar " + m1(gr.b.h) + " m om " + (tl < 10 ? "0" : "") + tl + ":00" + (turn ? ", terwijl de wind naar " + compass(gr.b.w.deg) + " draait. Blijft die draai uit" : ". Blijft dat uit") + ", dan wordt het lager.");
+      }
+    }
+    if (c.lead > 72) but.push("Het is nog " + Math.round(c.lead / 24) + " dagen vooruit. Zo ver van tevoren kan de verwachting flink veranderen.");
+    // Wind: telt niet in het percentage, wel in de score.
+    var W = [["Claude", us.map(function (u) { return d.KL[u].w; })]];
+    [["ECMWF", d.M.ECMWF], ["GFS", d.M.GFS]].forEach(function (x) { W.push([x[0], us.map(function (u) { return x[1].kn && x[1].kn[u] !== undefined && x[1].deg[u] !== undefined ? { kn: x[1].kn[u], deg: x[1].deg[u] } : null; })]); });
+    var wl = function (w) { return kind(w.deg) === "af" ? Lm.off : Lm.oth; }, wt = null, wm = 0;
+    W.forEach(function (x, i) {
+      x[1].forEach(function (w) { if (!w) return; var o = w.kn - wl(w); if (i === 0 ? o > -2 : (o > 0 && !(wt && wt.i === 0))) { if (!wt || o > wm) { wt = { i: i, m: x[0], w: w }; wm = o; } } });
+    });
+    var wind = null;
+    if (wt) {
+      var wx = Math.round(wt.w.kn) + " kn uit " + compass(wt.w.deg), wg = "je grens is daar " + wl(wt.w) + " kn";
+      wind = wt.i > 0 ? wt.m + " verwacht meer wind dan Claude: " + wx + ", " + wg + ". Klopt dat, dan zakt de score."
+        : wm > 0.5 ? "Te veel wind verlaagt de score nu al: tot " + wx + ", " + wg + "."
+        : "De wind zit vlak bij je grens: tot " + wx + ", " + wg + ". Iets meer en de score zakt.";
+    }
+    return { p: c.p, pct: Math.round(c.p * 20) * 5, h: c.h, lead: c.lead, up: up, why: why, but: but, wind: wind, us: us };
+  }
+
   // ---------- Klaargezette voorspelling (forecast.json) ----------
   function rnd(o, dg) { var out = {}, f = Math.pow(10, dg); Object.keys(o || {}).forEach(function (k) { var v = o[k]; out[k] = typeof v === "number" ? Math.round(v * f) / f : v; }); return out; }
   function only(o, from, dg) { var out = {}; Object.keys(o || {}).forEach(function (k) { if (Number(k) >= from) out[k] = o[k]; }); return dg === undefined ? out : rnd(out, dg); }
@@ -494,16 +591,16 @@
     var off = null;
     if (V && V.off) { var on = 0, om = 0, oc = 0; [1, 3, 6, 12, 24].forEach(function (Lx) { var o = V.off[Lx]; if (o) { on += o.n; om += o.m; oc += o.c; } });
       if (on >= 10) off = { n: Math.round(on), m: +(om / on).toFixed(2), c: +(oc / on).toFixed(2) }; }
-    return { v: 1, made: Date.now(), end: d.end, M: M, HAR: HAR, KL: KL, off: off, sun: d.sun, tides: d.tides, cur: { v: only(d.cur.v, from, 2), dir: only(d.cur.dir, from, 0) }, now: d.now, cal: d.cal, stats: stats, nw: d.nw, wst: W ? windStats(W) : undefined };
+    return { v: 1, made: Date.now(), end: d.end, M: M, HAR: HAR, KL: KL, off: off, sun: d.sun, tides: d.tides, cur: { v: only(d.cur.v, from, 2), dir: only(d.cur.dir, from, 0) }, now: d.now, cal: d.cal, stats: stats, nw: d.nw, prev: prevOf(d, V, Math.floor(nowU())), wst: W ? windStats(W) : undefined };
   }
   function unpack(F, rws) {
-    var d = { M: F.M, HAR: F.HAR, wst: F.wst, KL: F.KL, sun: F.sun || {}, tides: F.tides || [], cur: F.cur || { v: {}, dir: {} }, now: F.now, cal: F.cal, stats: F.stats, off: F.off, nw: F.nw, rws: rws, made: F.made, packed: true };
+    var d = { M: F.M, HAR: F.HAR, wst: F.wst, KL: F.KL, sun: F.sun || {}, tides: F.tides || [], cur: F.cur || { v: {}, dir: {} }, now: F.now, cal: F.cal, stats: F.stats, off: F.off, nw: F.nw, prev: F.prev, rws: rws, made: F.made, packed: true };
     measFrom(rws, d);
     return d;
   }
 
   var E = { TZ: TZ, URLS: URLS, NAMES: NAMES, MODELS: MODELS, LIM0: LIM0, LEADS: LEADS, kind: kind, compass: compass, local: local, nowU: nowU, score: score, omSeries: omSeries, omVals: omVals, wxRank: wxRank,
     build: build, measFrom: measFrom, shore: shore, calFactor: calFactor, shoreFrac: shoreFrac, seaSide: seaSide, phase: phase, lastMeas: lastMeas, energy: energy, cell: cell, hourCell: hourCell, darkU: darkU, alertRuns: alertRuns,
-    leadStat: leadStat, applyLeadBias: applyLeadBias, verifyStep: verifyStep, windVerifyStep: windVerifyStep, windStats: windStats, pack: pack, unpack: unpack, validNowc: validNowc, nowcInfo: nowcInfo, NOWC: NOWC };
+    leadStat: leadStat, applyLeadBias: applyLeadBias, verifyStep: verifyStep, windVerifyStep: windVerifyStep, windStats: windStats, chance: chance, outlook: outlook, pack: pack, unpack: unpack, validNowc: validNowc, nowcInfo: nowcInfo, NOWC: NOWC };
   if (typeof module !== "undefined" && module.exports) module.exports = E; else root.GolfEngine = E;
 })(typeof self !== "undefined" ? self : this);

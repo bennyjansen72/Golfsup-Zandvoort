@@ -236,6 +236,27 @@ details.day[open] .dsum-top .chev { transform: rotate(180deg); }
 .reli { margin: 7px 0 0; font-size: 12px; font-weight: 400; color: var(--muted); }
 .reli b { font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-right: 3px; }
 .reli.rel-g b { background: var(--good-bg); color: var(--good-fg); } .reli.rel-m b { background: var(--mid-bg); color: var(--mid-fg); } .reli.rel-l b { background: var(--warn-bg); color: var(--warn-fg); }
+/* Zekerheid met uitleg */
+.zkcard { padding: 14px 16px; }
+.zk-h { display: flex; align-items: center; gap: 12px; }
+.zk-h b { font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.zk-h h2, .zk-h span { font-size: 15px; font-weight: 600; line-height: 1.25; margin: 0; }
+.zk-h small { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.zk-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 10px 0 2px; }
+.zk-bar i { display: block; height: 100%; border-radius: 4px; background: #26B26A; }
+.zk-bar.m i { background: #EBA22E; } .zk-bar.l i { background: #7E9DB4; }
+.zk h3 { font-size: 13px; font-weight: 700; margin: 12px 0 4px; }
+.zk ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; font-size: 13.5px; line-height: 1.4; }
+.zk li { padding-left: 20px; position: relative; }
+.zk li::before { position: absolute; left: 2px; font-weight: 700; }
+.zk li.y::before { content: "✓"; color: #149A5A; } .zk li.n::before { content: "!"; left: 6px; color: #D9822B; }
+.zk-n { margin: 12px 0 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+details.zkd { margin: 0 10px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0 12px 0; }
+details.zkd > summary { padding: 10px 0; font-size: 13.5px; font-weight: 400; }
+details.zkd > summary b { font-weight: 700; }
+details.zkd .zk { padding-bottom: 12px; } details.zkd .zk h3:first-child { margin-top: 0; }
+details.more td.c.kns { background: var(--surface); color: var(--fg); font-weight: 600; font-size: 12.5px; border: 1px solid var(--line); }
+details.more td.c.kns.hi { border-color: #26B26A; } details.more td.c.kns.mi { border-color: #EBA22E; }
 .pushtopic { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; }
 .pushtopic code { font-size: 15px; font-weight: 600; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; user-select: all; }
 .pushtopic a { text-decoration: none; }
@@ -343,6 +364,8 @@ details.more .scroll { padding: 0 8px 8px 0; }
     <div class="alert-tag">SUP ALERT</div>
     <p class="alert-when">Voorspelling laden…</p>
   </section>
+
+  <section class="card zkcard" id="zeker" aria-labelledby="h-zeker" hidden></section>
 
   <section class="nowbar" id="nowbar" aria-labelledby="h-now" hidden>
     <div class="nowbar-head"><h2 id="h-now">Nu gemeten</h2><span id="now-time"></span></div>
@@ -623,6 +646,14 @@ details.more .scroll { padding: 0 8px 8px 0; }
       });
       h += "</tr>";
     });
+    // Zekerheid: kans dat de golf boven de alertgrens uitkomt, onder de golfvoorspelling van Claude.
+    h += "<tr>" + lab("Klodde", "kans &gt; " + nf(L.wave) + " m");
+    us.forEach(function (u) {
+      var k = E.chance(D, u, L.wave); if (!k) { h += td("na", "·", u); return; }
+      var pc = Math.round(k.p * 20) * 5;
+      h += td("kns" + (pc >= 80 ? " hi" : pc >= 40 ? " mi" : ""), pc + "%", u, "Kans op golven boven " + nf(L.wave) + " m om " + pad(local(u).h) + ": ongeveer " + pc + "%");
+    });
+    h += "</tr>";
     // Deining en golfrichting: modelwaarden met bron; gemeten waarden alleen voor uren die al geweest zijn.
     h += sub("Deining", "voorspeld door GFS (ECMWF geeft geen aparte deining) · meting: hoogte Munitiestort 2, richting K13a");
     h += "<tr>" + lab("GFS", "deining");
@@ -761,6 +792,24 @@ details.more .scroll { padding: 0 8px 8px 0; }
     var pushes = ev.filter(function (e) { return e.k === "H"; }).map(function (e) { return "<span class='pushtag'>push " + hm(e.u - 2) + " t/m " + hm(e.u) + "</span>"; });
     return "<div class='tides'>" + sunTxt + "Getij IJmuiden (t.o.v. NAP; Zandvoort ongeveer 10 minuten eerder): " + ev.map(function (e) { return "<span class='" + (e.k === "H" ? "hw" : "lw") + "'>" + (e.k === "H" ? "HW" : "LW") + " " + hm(e.u) + "</span> " + (e.v >= 0 ? "+" : "") + nf(e.v, 2) + " m"; }).join(" · ") + (pushes.length ? "<br>" + pushes.join(" ") : "") + "</div>";
   }
+  // Zekerheid met uitleg (E.outlook): percentage, waarom de verwachting waarschijnlijk is en wat hem kan verstoren.
+  function zkList(o) {
+    function ul(a, c) { return "<ul>" + a.map(function (t) { return "<li class='" + c + "'>" + esc(t) + "</li>"; }).join("") + "</ul>"; }
+    return "<div class='zk'>" + (o.why.length ? "<h3>" + (o.up ? "Waarom dit waarschijnlijk is" : "Waarom de kans klein is") + "</h3>" + ul(o.why, "y") : "") +
+      "<h3>" + (o.up ? "Wat het kan verstoren" : "Waarom het toch anders kan lopen") + "</h3>" + ul(o.but.length ? o.but : ["Nu geen duidelijke verstoring te zien."], "n") +
+      (o.wind ? "<h3>Wind (telt niet mee in het percentage)</h3>" + ul([o.wind], "n") : "") + "</div>";
+  }
+  function zkWhen(us) { return us.length > 1 ? pad(local(us[0]).h) + " – " + pad((local(us[us.length - 1]).h + 1) % 24) : "om " + pad(local(us[0]).h); }
+  function renderZeker(day, us, L) {
+    var o = us && E.outlook(D, us, L), el = $("zeker"); el.hidden = !o; if (!o) return;
+    el.innerHTML = "<div class='zk-h'><b>" + o.pct + "%</b><h2 id='h-zeker'>kans op golven boven " + nf(L.wave) + " m<small>" + dayLong(day) + ", " + zkWhen(o.us) + "</small></h2></div>" +
+      "<div class='zk-bar " + (o.pct >= 80 ? "" : o.pct >= 40 ? "m" : "l") + "' aria-hidden='true'><i style='width:" + o.pct + "%'></i></div>" + zkList(o) +
+      "<p class='zk-n'>Berekend uit hoe ver Claude er eerder naast zat, sinds eind november. Het percentage is dus nog grof, vooral tussen 15 en 65%. Zitten beide golfmodellen er samen naast, dan is dat vooraf niet te zien.</p>";
+  }
+  function zkDay(us, L) {
+    var o = us && us.length ? E.outlook(D, us, L) : null; if (!o) return "";
+    return "<details class='zkd'><summary><b>" + o.pct + "%</b> kans op golven boven " + nf(L.wave) + " m, " + zkWhen(o.us) + "</summary>" + zkList(o) + "</details>";
+  }
   function renderBest(ans, days) {
     var runs = [], all = [], ALERT = limits();
     days.forEach(function (day) {
@@ -783,6 +832,8 @@ details.more .scroll { padding: 0 8px 8px 0; }
       var dl = (ed !== undefined ? "<br>golven " + dirTxt(ed) + " <small>ECMWF</small>" : "") + (sw && sw.p >= 8 ? "<br>deining " + Math.round(sw.p) + " s " + dirTxt(sw.dir) + " <small>GFS</small>" : "");
       var t = [["Golf", rg(v, 1, " m", 0.05), (ps.length ? "periode " + rg(ps, 0, " s", 1) : "") + dl],
         ["Wind", compass(cs[0].w.deg) + " " + rg(kn, 0, " kn", 1), kindW(k)]];
+      var zk = E.outlook(D, us, ALERT);
+      if (zk && runs.length) t.push(["Zekerheid", zk.pct + "%", "kans op golven<br>boven " + nf(ALERT.wave) + " m"]);
       return "<div class='alert-stats'>" + t.map(function (x) { return "<div" + (x[3] ? " class='" + x[3] + "'" : "") + "><b>" + x[0] + "</b><span>" + x[1] + "</span><em>" + x[2] + "</em></div>"; }).join("") + "</div>";
     }
     function rel(day) { var today = local(nowU()).day, tm = local(nowU() + 24).day; return day === today ? "Vandaag, " : day === tm ? "Morgen, " : ""; }
@@ -790,6 +841,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
     if (runs.length) {
       runs.sort(function (a, b) { return (b.sum - a.sum) || (b.en - a.en); });
       var r = runs[0], more = runs.slice(1, 3).sort(function (a, b) { return a.us[0] - b.us[0]; });
+      renderZeker(r.day, r.us, ALERT);
       el.className = "alert";
       el.setAttribute("data-day", r.day); el.setAttribute("data-u", r.us[0]);
       el.innerHTML = "<div class='alert-tag'>SUP ALERT!</div><p class='alert-when'>" + rel(r.day) + dayLong(r.day).replace(/^./, function (c) { return rel(r.day) ? c.toLowerCase() : c; }) + "<small>" + span(r.us) + "</small></p>" + tiles(r.day, r.us) +
@@ -797,10 +849,11 @@ details.more .scroll { padding: 0 8px 8px 0; }
     } else if (all.length) {
       all.sort(function (a, b) { return b.c.s - a.c.s; });
       var b0 = all[0];
+      renderZeker(b0.day, [b0.u], ALERT);
       el.className = "alert none";
       el.setAttribute("data-day", b0.day); el.setAttribute("data-u", b0.u);
       el.innerHTML = "<div class='alert-tag'>Geen SUP alert</div><p class='alert-when'>Geen goed uur overdag in de komende dagen<small>Dichtstbij: " + dayShort(b0.day) + " " + pad(local(b0.u).h) + ", score " + b0.c.s + "</small></p>" + tiles(b0.day, [b0.u]);
-    } else { el.className = "alert none"; el.removeAttribute("data-day"); el.innerHTML = "<div class='alert-tag'>Geen SUP alert</div><p class='alert-when'>Geen voorspelling voor de komende uren.</p>"; }
+    } else { renderZeker(); el.className = "alert none"; el.removeAttribute("data-day"); el.innerHTML = "<div class='alert-tag'>Geen SUP alert</div><p class='alert-when'>Geen voorspelling voor de komende uren.</p>"; }
   }
 
   // ---------- Dagweergave per uur ----------
@@ -880,12 +933,15 @@ details.more .scroll { padding: 0 8px 8px 0; }
       var cand = fut.filter(function (u) { return !darkU(u) && an.cells["Klodde|" + u]; }), bs = -1, bu = null;
       cand.forEach(function (u) { var sc = an.cells["Klodde|" + u].s; if (sc > bs) { bs = sc; bu = u; } });
       var target = bs >= 7 ? bu : (function () { var t = an.us.filter(function (u) { return local(u).h >= 8 && !isPast(u); }); return t.length ? t[0] : an.us[an.us.length - 1]; })();
+      // Uren voor de zekerheid: het aaneengesloten goede blok rond het beste uur, anders alleen dat uur.
+      var okU = function (u) { var c = an.cells["Klodde|" + u]; return cand.indexOf(u) >= 0 && c.s >= 7 && c.v >= L.wave; }, blk = bu === null ? [] : [bu];
+      if (bu !== null && okU(bu)) { while (okU(blk[0] - 1)) blk.unshift(blk[0] - 1); while (okU(blk[blk.length - 1] + 1)) blk.push(blk[blk.length - 1] + 1); }
       var bestTxt = bs >= 0 ? "beste " + bs + " om " + pad(local(bu).h) : "voorbij";
       sum += "<p><b>" + dayShort(day) + "</b><span><strong>Meerderheid goed: " + fmtRuns(maj) + "</strong><span class='sm'>Alle drie goed: " + fmtRuns(all3) + "</span><span class='sm'>Golven: " + ranges + "</span></span></p>";
       var goodN = cand.filter(function (u) { return an.cells["Klodde|" + u].s >= 7; }).length;
       dh += "<details class='day' data-day='" + day + "'" + (S.open[day] ? " open" : "") + " data-target='" + target + "'><summary><div class='dsum-top'><span class='dname'>" + dayLong(day) + "</span>" +
         "<span class='bestchip' style='background:" + (bs >= 0 ? scCol(bs) : "var(--line)") + (bs >= 8 ? ";color:#fff" : "") + "'>" + bestTxt + (goodN ? " · " + goodN + (goodN === 1 ? " uur" : " uren") + " goed" : "") + "</span><span class='chev' aria-hidden='true'>▾</span></div>" + miniHtml(an) + reliHtml(an) + "</summary>" +
-        hoursHtml(day, an) + tidesHtml(day) +
+        zkDay(blk, L) + hoursHtml(day, an) + tidesHtml(day) +
         "<details class='more'><summary>Alle modellen vergelijken (tabel)</summary><div class='scroll'><table class='grid'>" + tableHtml(day, an) + "</table></div></details></details>";
     });
     if ($("summary")) $("summary").innerHTML = sum;
