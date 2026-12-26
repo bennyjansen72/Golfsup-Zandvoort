@@ -44,11 +44,24 @@
     return (LC[k] = { day: o.year + "-" + o.month + "-" + o.day, h: parseInt(o.hour, 10), m: parseInt(o.minute, 10), wd: wd, dm: parseInt(o.day, 10), mo: parseInt(o.month, 10) - 1 });
   }
 
+  // Windgrens (kn) bij een windrichting. Rond de overgang tussen aflandig en zijwaarts (55° en 165°) loopt de grens
+  // over 30° geleidelijk van L.oth naar L.off: de voorspelde richting zit er gemiddeld 13-18° naast.
+  function windLim(deg, L) {
+    var inside = 55 - Math.abs(((deg - 110) % 360 + 540) % 360 - 180);   // graden binnen (+) of buiten (-) de aflandige sector
+    return L.oth + (L.off - L.oth) * Math.max(0, Math.min(1, (inside + 15) / 30));
+  }
+  // Windfactor 0-1: tot de grens als vanouds, daarboven geleidelijk omlaag (0,35 bij 5 kn erboven, 0,12 bij 10, 0 bij 15).
+  function windFac(deg, kn, L) {
+    var lim = windLim(deg, L), x = kn - lim, top = 1 - 0.1 * Math.max(0, (Math.min(kn, lim) - 6) / 5);
+    if (x <= 0) return top;
+    if (x <= 5) return top + (0.35 - top) * x / 5;
+    if (x <= 10) return 0.35 - 0.23 * (x - 5) / 5;
+    return Math.max(0, 0.12 * (15 - x) / 5);
+  }
   function score(deg, kn, h, L, p) {
     // Golfhoogte als basisscore: 0,7 m = 7, 0,8 m = 8, 0,9 m = 9, vanaf 1 m = 10. Wind en periode kunnen hem verlagen.
-    var lim = kind(deg) === "af" ? L.off : L.oth, w;
+    var w = windFac(deg, kn, L);
     var base = Math.min(10, Math.floor(h * 10 + 1e-6));
-    if (kn <= lim) w = 1 - 0.1 * Math.max(0, (kn - 6) / 5); else if (kn <= lim + 5) w = 0.35; else if (kn <= lim + 10) w = 0.12; else w = 0;
     var pf = (p === undefined || p === null || p >= L.per) ? 1 : Math.max(0, (p - (L.per - 1.5)) / 1.5) * 0.6;
     return Math.round(base * w * pf);
   }
@@ -549,7 +562,7 @@
     // Wind: telt niet in het percentage, wel in de score.
     var W = [["Claude", us.map(function (u) { return d.KL[u].w; })]];
     [["ECMWF", d.M.ECMWF], ["GFS", d.M.GFS]].forEach(function (x) { W.push([x[0], us.map(function (u) { return x[1].kn && x[1].kn[u] !== undefined && x[1].deg[u] !== undefined ? { kn: x[1].kn[u], deg: x[1].deg[u] } : null; })]); });
-    var wl = function (w) { return kind(w.deg) === "af" ? Lm.off : Lm.oth; }, wt = null, wm = 0;
+    var wl = function (w) { return Math.round(windLim(w.deg, Lm)); }, wt = null, wm = 0;
     W.forEach(function (x, i) {
       x[1].forEach(function (w) { if (!w) return; var o = w.kn - wl(w); if (i === 0 ? o > -2 : (o > 0 && !(wt && wt.i === 0))) { if (!wt || o > wm) { wt = { i: i, m: x[0], w: w }; wm = o; } } });
     });
@@ -600,7 +613,7 @@
   }
 
   var E = { TZ: TZ, URLS: URLS, NAMES: NAMES, MODELS: MODELS, LIM0: LIM0, LEADS: LEADS, kind: kind, compass: compass, local: local, nowU: nowU, score: score, omSeries: omSeries, omVals: omVals, wxRank: wxRank,
-    build: build, measFrom: measFrom, shore: shore, calFactor: calFactor, shoreFrac: shoreFrac, seaSide: seaSide, phase: phase, lastMeas: lastMeas, energy: energy, cell: cell, hourCell: hourCell, darkU: darkU, alertRuns: alertRuns,
+    windLim: windLim, build: build, measFrom: measFrom, shore: shore, calFactor: calFactor, shoreFrac: shoreFrac, seaSide: seaSide, phase: phase, lastMeas: lastMeas, energy: energy, cell: cell, hourCell: hourCell, darkU: darkU, alertRuns: alertRuns,
     leadStat: leadStat, applyLeadBias: applyLeadBias, verifyStep: verifyStep, windVerifyStep: windVerifyStep, windStats: windStats, chance: chance, outlook: outlook, pack: pack, unpack: unpack, validNowc: validNowc, nowcInfo: nowcInfo, NOWC: NOWC };
   if (typeof module !== "undefined" && module.exports) module.exports = E; else root.GolfEngine = E;
 })(typeof self !== "undefined" ? self : this);

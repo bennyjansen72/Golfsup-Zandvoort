@@ -50,18 +50,22 @@ def kind(deg):
 
 def score(deg, kn, h, p):
     """Zelfde regel als score() in index.html."""
-    lim = LIM["off"] if kind(deg) == "af" else LIM["oth"]
+    # windgrens en windfactor lopen geleidelijk, zie windLim en windFac in engine.js
+    inside = 55 - abs((deg - 110 + 180) % 360 - 180)
+    lim = LIM["oth"] + (LIM["off"] - LIM["oth"]) * max(0, min(1, (inside + 15) / 30))
+    x = kn - lim
     base = min(10, math.floor(h * 10 + 1e-6))
-    if kn <= lim:
-        w = 1 - 0.1 * max(0, (kn - 6) / 5)
-    elif kn <= lim + 5:
-        w = 0.35
-    elif kn <= lim + 10:
-        w = 0.12
+    top = 1 - 0.1 * max(0, (min(kn, lim) - 6) / 5)
+    if x <= 0:
+        w = top
+    elif x <= 5:
+        w = top + (0.35 - top) * x / 5
+    elif x <= 10:
+        w = 0.35 - 0.23 * (x - 5) / 5
     else:
-        w = 0
+        w = max(0, 0.12 * (15 - x) / 5)
     pf = 1 if p is None or p >= LIM["per"] else max(0, (p - (LIM["per"] - 1.5)) / 1.5) * 0.6
-    return round(base * w * pf)
+    return math.floor(base * w * pf + 0.5)   # zoals Math.round
 
 
 def r(v, n=2):
