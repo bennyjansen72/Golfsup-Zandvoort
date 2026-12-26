@@ -41,6 +41,13 @@ Laten zien wanneer de golven bij Zandvoort goed zijn om te golfsuppen, met een S
 - Swellperiode vanaf 5,5 s.
 - Score 0 tot 10: golfhoogte is de basis (0,7 m = 7 … vanaf 1 m = 10), wind boven de grens en een korte periode verlagen hem. Groen vanaf 7.
 - SUP ALERT: Claude-score 7 of hoger, golf vanaf de alertgrens, tussen zonsopkomst en zonsondergang.
+- Zachtere windgrens (26 dec, akkoord gebruiker, sw v76): `windLim` en `windFac` in engine.js, met dezelfde regel in `dag_archive.py` (`score`; altijd samen aanpassen). Rond 55° en 165° loopt de grens over 30° geleidelijk van 6 naar 16 kn; boven de grens zakt de windfactor geleidelijk (0,35 bij 5 kn erboven, 0,12 bij 10, 0 bij 15) in plaats van met een sprong. Geldt ook voor de pushmeldingen. Toets op de 10 bewaarde alertdagen: alle alerturen bleven, 4 uren erbij; bij gesimuleerde gewone windfout verspringt de score gemiddeld 0,80 in plaats van 1,02. Tussen opeenvolgende voorspellingen (16-19 dec) geen verschil (0,94 tegen 0,92).
+
+## Bovenkant van de app (26 dec, sw v76)
+
+- Zonder alert zegt de banner wat er tegenhoudt ("Genoeg golf, maar te veel wind"), het bereik overdag naast de grenzen, en het uur dat het dichtst in de buurt komt met wat er moet veranderen (`blockers`, `dayBest`, `noAlertHtml`).
+- Direct onder de banner een strook met zes dagen (`renderStrip`, `#strip`): gunstigste uur per dag, tik opent die dag op dat uur. `daysAhead` geeft nu 6 dagen (was 5); na zonsondergang vallen er 5 over.
+- "Per dag" staat direct onder "Nu gemeten". Een dag staat alleen vanzelf open als er een alert is.
 
 ## Getij
 
@@ -134,3 +141,4 @@ In de code heet het model nog `Klodde` (oude naam); op het scherm staat "Claude"
 - 21 dec 2026: valse pieken weg: GFS-golven niet meer dubbel geteld en kalibratie zonder sprong bij 1 m, sw v72.
 - 23 dec 2026: zekerheid met uitleg (kans op golven boven de alertgrens, waarom, wat kan verstoren), sw v73.
 - 4 dec 2026: Claude voorspelde verder vooruit structureel te laag (12–72 uur: 35–56 cm). Oorzaak: kalibratie op totale golven maar toegepast op het deel richting strand, sterk afgezwakt, en afrekening tegen de volle boeiwaarde. Kalibratie en afrekening nu op het deel richting strand, correctie per termijn ruimer, aflandige uren apart bijgehouden (verif v3). Toets op 36 uur: afwijking -21 → -8 cm. sw v57. Nog open: getijregel (22 nov brak de bank alleen bij laagwater, terwijl de app daar -1 geeft), makkelijker notities doorgeven, regel tweede bank onder Claude in de tabel (projectinstructie; wacht op hoogte/tij waarbij de buitenbank breekt).
+- 26 dec 2026: nieuwe bovenkant (uitleg zonder alert, strook met zes dagen) en zachtere windgrens, sw v76.
