@@ -43,12 +43,9 @@ Laten zien wanneer de golven bij Zandvoort goed zijn om te golfsuppen, met een S
 - SUP ALERT: Claude-score 7 of hoger, golf vanaf de alertgrens, tussen zonsopkomst en zonsondergang.
 - Zachtere windgrens (26 dec, akkoord gebruiker, sw v76): `windLim` en `windFac` in engine.js, met dezelfde regel in `dag_archive.py` (`score`; altijd samen aanpassen). Rond 55° en 165° loopt de grens over 30° geleidelijk van 6 naar 16 kn; boven de grens zakt de windfactor geleidelijk (0,35 bij 5 kn erboven, 0,12 bij 10, 0 bij 15) in plaats van met een sprong. Geldt ook voor de pushmeldingen. Toets op de 10 bewaarde alertdagen: alle alerturen bleven, 4 uren erbij; bij gesimuleerde gewone windfout verspringt de score gemiddeld 0,80 in plaats van 1,02. Tussen opeenvolgende voorspellingen (16-19 dec) geen verschil (0,94 tegen 0,92).
 
-## Bovenkant van de app (26 dec, sw v76)
+## Layout van het beginscherm (26 dec, sw v78)
 
-- Wens gebruiker (26 dec): beginscherm rustig, de surfer moet vrij in beeld staan. Zet dus geen tegels of lange tekst over de foto als er geen alert is, en houd de strook smal.
-- Zonder alert zegt de banner alleen wat er tegenhoudt ("Genoeg golf, maar te veel wind"), tot wanneer, en onderaan het bereik overdag. Het uur dat het dichtst in de buurt komt en wat er moet veranderen staat bovenaan "Per dag" (`#need`; `blockers`, `dayBest`, `noAlertHtml`).
-- Direct onder de banner een smalle doorzichtige strook met zes dagen (`renderStrip`, `#strip`): dag, scorekleur en golfhoogte op het gunstigste uur; tik opent die dag op dat uur. `daysAhead` geeft nu 6 dagen (was 5); na zonsondergang vallen er 5 over.
-- "Per dag" staat direct onder "Nu gemeten". Een dag staat alleen vanzelf open als er een alert is.
+- De gebruiker wil de layout van vóór 26 dec houden. Geprobeerd en op zijn verzoek dezelfde dag teruggedraaid: strook met zes dagen onder de banner, uitleg wat er tegenhoudt op dagen zonder alert, "Per dag" hoger, zes in plaats van vijf dagen (sw v76 en v77). Niet opnieuw invoeren zonder dat hij erom vraagt.
 
 ## Getij
 
@@ -144,3 +141,4 @@ In de code heet het model nog `Klodde` (oude naam); op het scherm staat "Claude"
 - 4 dec 2026: Claude voorspelde verder vooruit structureel te laag (12–72 uur: 35–56 cm). Oorzaak: kalibratie op totale golven maar toegepast op het deel richting strand, sterk afgezwakt, en afrekening tegen de volle boeiwaarde. Kalibratie en afrekening nu op het deel richting strand, correctie per termijn ruimer, aflandige uren apart bijgehouden (verif v3). Toets op 36 uur: afwijking -21 → -8 cm. sw v57. Nog open: getijregel (22 nov brak de bank alleen bij laagwater, terwijl de app daar -1 geeft), makkelijker notities doorgeven, regel tweede bank onder Claude in de tabel (projectinstructie; wacht op hoogte/tij waarbij de buitenbank breekt).
 - 26 dec 2026: nieuwe bovenkant (uitleg zonder alert, strook met zes dagen) en zachtere windgrens, sw v76.
 - 26 dec 2026: beginscherm rustiger gemaakt, surfer weer vrij in beeld, sw v77.
+- 26 dec 2026: layout terug naar die van 23 dec; alleen de zachtere windgrens blijft, sw v78.

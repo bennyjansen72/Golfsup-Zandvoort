@@ -138,17 +138,6 @@ header.top .sub { font-size: 12px; color: rgba(255, 255, 255, 0.88); text-shadow
 .alert.none .alert-tag { color: #E3EDF1; font-size: clamp(26px, 7vw, 36px); }
 .alert.none { background: linear-gradient(rgba(60, 74, 84, 0.45), rgba(60, 74, 84, 0.45)), radial-gradient(90% 55% at 0% 0%, rgba(8, 30, 44, 0.55) 0%, rgba(8, 30, 44, 0) 70%),
     linear-gradient(0deg, rgba(8, 30, 44, 0.88) 0%, rgba(8, 30, 44, 0.45) 24%, rgba(8, 30, 44, 0) 42%), url("alert2.jpg") 70% 22% / auto 112% no-repeat, #33505F; }
-.alert.none .alert-when { max-width: 74%; }
-.alert-sum { margin: auto 0 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.alert-need { margin: 0; font-size: 14px; line-height: 1.4; }
-.alert-need[hidden] { display: none; }
-.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--glass); -webkit-backdrop-filter: blur(4px) saturate(1.1); backdrop-filter: blur(4px) saturate(1.1); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 16px; padding: 4px; }
-.strip[hidden] { display: none; }
-.strip button { font: inherit; color: var(--fg); background: none; border: 0; border-radius: 12px; padding: 8px 2px; min-width: 0; min-height: 44px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
-.strip button:focus-visible { outline: 3px solid #0E6A8E; outline-offset: -2px; }
-.strip .sd { font-size: 13px; }
-.strip .sb { width: 26px; height: 6px; border-radius: 3px; }
-.strip .sv { font-size: 14px; font-weight: 600; white-space: nowrap; }
 .alert-when { margin: 10px 0 0; font-size: 19px; font-weight: 700; line-height: 1.25; max-width: 60%; }
 .alert-when small { display: block; font-size: 15px; font-weight: 400; opacity: 0.85; margin-top: 2px; }
 .alert-stats { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 14px; max-width: 175px; }
@@ -377,8 +366,6 @@ details.more .scroll { padding: 0 8px 8px 0; }
     <p class="alert-when">Voorspelling laden…</p>
   </section>
 
-  <nav class="strip" id="strip" aria-label="De komende dagen in het kort" hidden></nav>
-
   <section class="card zkcard" id="zeker" aria-labelledby="h-zeker" hidden></section>
 
   <section class="nowbar" id="nowbar" aria-labelledby="h-now" hidden>
@@ -386,12 +373,6 @@ details.more .scroll { padding: 0 8px 8px 0; }
     <div class="nowbar-grid" id="now-grid"></div>
     <div class="nchart" id="now-chart" hidden></div>
     <p class="nowbar-src" id="now-src"></p>
-  </section>
-
-  <section class="card" aria-labelledby="h-days">
-    <div class="days-head"><h2 id="h-days">Per dag</h2><div class="sc-legend" id="sc-legend"></div></div>
-    <p class="alert-need" id="need" hidden></p>
-    <div id="days" style="display:flex;flex-direction:column;gap:10px"></div>
   </section>
 
   <section class="nowbar wavebar" id="wavebar" aria-labelledby="h-waves" hidden>
@@ -424,6 +405,11 @@ details.more .scroll { padding: 0 8px 8px 0; }
     <span class="cam-txt"><b>Live webcam Wijk aan Zee</b><em>Surfweer.nl · Alohacam Wijk aan Zee</em></span>
     <span class="cam-go" aria-hidden="true">Kijk ›</span>
   </a>
+
+  <section class="card" aria-labelledby="h-days">
+    <div class="days-head"><h2 id="h-days">Per dag</h2><div class="sc-legend" id="sc-legend"></div></div>
+    <div id="days" style="display:flex;flex-direction:column;gap:10px"></div>
+  </section>
 
   <section class="card" aria-labelledby="h-lim">
     <h2 id="h-lim">Jouw grenzen</h2>
@@ -583,7 +569,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
     us.forEach(function (u) { var l = local(u); if (l.day >= today && !seen[l.day]) { seen[l.day] = 1; out.push(l.day); } });
     // Een dag verdwijnt na zonsondergang.
     out = out.filter(function (day) { var s = D.sun && D.sun[day]; return !s || nowU() < s.set; });
-    return out.slice(0, 6);
+    return out.slice(0, 5);
   }
   function hoursOf(day) {
     var s = D.sun && D.sun[day], a = s ? Math.floor(s.rise) : null, b = s ? Math.floor(s.set) : null;
@@ -830,62 +816,6 @@ details.more .scroll { padding: 0 8px 8px 0; }
     var o = us.length ? E.outlook(D, us, L) : null; if (!o) return "";
     return "<details class='zkd'><summary><b>" + o.pct + "%</b> kans op golven boven " + nf(L.wave) + " m, " + zkWhen(o.us) + "</summary>" + zkList(o) + "</details>";
   }
-  // Wat houdt een uur tegen? why: wave = te weinig golf, wind = te veel wind, per = te korte periode, net = net te lage score.
-  // miss: hoe ver buiten de grenzen (0 = overal binnen), om het gunstigste uur te vinden als niets goed is.
-  function blockers(c, L) {
-    var lim = E.windLim(c.w.deg, L), why = [], miss = 0;
-    if (c.v < L.wave) { why.push("wave"); miss += (L.wave - c.v) / 0.8; }
-    if (c.w.kn > lim) { why.push("wind"); miss += (c.w.kn - lim) / 10; }
-    if (c.p && c.p < L.per) { why.push("per"); miss += (L.per - c.p) / 1.5; }
-    if (!why.length && c.s < 7) why.push("net");
-    return { why: why, miss: miss, lim: lim };
-  }
-  // Per dag het gunstigste uur overdag dat nog komt: een alertuur (hoogste score), anders het uur dat het minst buiten de grenzen valt.
-  function dayBest(an, L) {
-    var best = null, hrs = [];
-    an.us.forEach(function (u) {
-      var c = an.cells["Klodde|" + u]; if (!c || isPast(u) || darkU(u)) return;
-      var b = blockers(c, L), ok = alertU(an, u, L), x = { u: u, c: c, why: ok ? [] : b.why, miss: b.miss, lim: b.lim, ok: ok };
-      hrs.push(x);
-      if (!best || (x.ok && !best.ok) || (x.ok === best.ok && (x.ok ? c.s > best.c.s : x.miss < best.miss))) best = x;
-    });
-    return best ? { best: best, hrs: hrs, ok: hrs.filter(function (h) { return h.ok; }) } : null;
-  }
-  function whyShort(w) {
-    if (w.length > 1) return w.indexOf("wind") < 0 ? "te weinig golf" : w.indexOf("wave") < 0 ? "wind en korte golf" : "wind en weinig golf";
-    return { wave: "te weinig golf", wind: "te veel wind", per: "te korte golf", net: "net niet" }[w[0]];
-  }
-  function renderStrip(ans, days, L) {
-    var el = $("strip"), h = "";
-    days.forEach(function (day) {
-      var b = dayBest(ans[day], L); if (!b) return;
-      var x = b.best, l = local(x.u), txt = x.ok ? "goed vanaf " + pad(local(b.ok[0].u).h) : whyShort(x.why);
-      h += "<button type='button' class='" + (x.ok ? "ok" : "") + "' data-day='" + day + "' data-u='" + x.u + "' aria-label='" + esc(dayLong(day) + ": " + txt + ", om " + pad(l.h) + " golf " + nf(x.c.v) + " m en wind " + compass(x.c.w.deg) + " " + Math.round(x.c.w.kn) + " kn") + "'>" +
-        "<span class='sd'>" + DAYN[l.wd] + " " + l.dm + "</span><span class='sb' style='background:" + scCol(x.c.s) + "'></span>" +
-        "<span class='sv'>" + nf(x.c.v) + " m</span></button>";
-    });
-    el.innerHTML = h; el.hidden = !h;
-  }
-  // Tekst boven aan een periode zonder alert: wat er tegenhoudt en wat er moet veranderen.
-  function noAlertHtml(ans, days, L) {
-    var ds = days.map(function (day) { var b = dayBest(ans[day], L); return b && { day: day, best: b.best, hrs: b.hrs }; }).filter(Boolean), cnt = {}, hrs = [];
-    ds.forEach(function (d) { var k = whyShort(d.best.why); cnt[k] = (cnt[k] || 0) + 1; hrs = hrs.concat(d.hrs); });
-    var near = ds.reduce(function (a, b) { return b.best.miss < a.best.miss ? b : a; }), x = near.best, ks = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; });
-    function rg(f, d) { var a = hrs.map(f), g = function (v) { return d ? nf(v, d) : String(Math.round(v)); }, lo = g(Math.min.apply(null, a)), hi = g(Math.max.apply(null, a)); return lo + (hi !== lo ? "–" + hi : ""); }
-    var enough = hrs.every(function (h) { return h.c.v >= L.wave; });
-    var windy = enough && ds.every(function (d) { return d.best.why.indexOf("wind") >= 0; });
-    var head = windy ? "Genoeg golf, maar te veel wind" : ks.length > 1 ? "Geen dag waarop alles klopt" : ks[0].charAt(0).toUpperCase() + ks[0].slice(1);
-    var sub = ks.length > 1 && !windy ? ks.map(function (k) { return cnt[k] + (cnt[k] === 1 ? " dag " : " dagen ") + k; }).join(", ") : "tot en met " + dayShort(ds[ds.length - 1].day);
-    var need = x.why.map(function (w) {
-      if (w === "wave") return "de golf " + Math.max(1, Math.round((L.wave - x.c.v) * 100)) + " cm hoger worden";
-      if (w === "wind") return x.lim > (L.off + L.oth) / 2 ? "de wind zakken tot ongeveer " + Math.round(x.lim) + " kn" : "de wind zakken tot ongeveer " + Math.round(x.lim) + " kn, of aflandig worden (dan mag het tot " + L.off + " kn)";
-      if (w === "per") return "de periode langer worden dan " + nf(L.per) + " s";
-      return "de score nog " + (7 - x.c.s) + (7 - x.c.s === 1 ? " punt" : " punten") + " omhoog";
-    });
-    return { day: near.day, u: x.u, html: "<div class='alert-tag'>Geen SUP alert</div><p class='alert-when'>" + head + "<small>" + sub + "</small></p>" +
-      "<p class='alert-sum'>Golf " + rg(function (h) { return h.c.v; }, 1) + " m · wind " + rg(function (h) { return h.c.w.kn; }, 0) + " kn</p>",
-      need: "<b>Komt het dichtst in de buurt:</b> " + dayShort(near.day) + " om " + pad(local(x.u).h) + ", " + nf(x.c.v) + " m met " + compass(x.c.w.deg) + " " + Math.round(x.c.w.kn) + " kn. Dan moet " + need.join(" en ") + "." };
-  }
   function renderBest(ans, days) {
     var runs = [], all = [], ALERT = limits();
     days.forEach(function (day) {
@@ -898,7 +828,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
         if (c.s >= 7 && c.v >= ALERT.wave) { if (cur && u === cur.us[cur.us.length - 1] + 1) { cur.us.push(u); cur.sum += c.s; cur.en += en; } else { cur = { day: day, us: [u], sum: c.s, en: en }; runs.push(cur); } } else cur = null;
       });
     });
-    var el = $("alert"); $("need").hidden = true;
+    var el = $("alert");
     function rg(a, d, unit, step, sep) { var f = function (x) { return d === 0 ? String(Math.round(x)) : nf(x, d); }, lo = f(Math.min.apply(null, a)), hi = f(Math.max.apply(null, a)); return lo + (hi !== lo ? (sep || "–") + hi : "") + unit; }
     function tiles(day, us) {
       var cs = us.map(function (u) { return ans[day].cells["Klodde|" + u]; }), v = cs.map(function (c) { return c.v; }), kn = cs.map(function (c) { return Math.round(c.w.kn); });
@@ -923,12 +853,12 @@ details.more .scroll { padding: 0 8px 8px 0; }
       el.innerHTML = "<div class='alert-tag'>SUP ALERT!</div><p class='alert-when'>" + rel(r.day) + dayLong(r.day).replace(/^./, function (c) { return rel(r.day) ? c.toLowerCase() : c; }) + "<small>" + span(r.us) + "</small></p>" + tiles(r.day, r.us) +
         "<div class='alert-foot'><p class='alert-more'>" + (more.length ? "Ook goed: " + more.map(function (m) { return dayShort(m.day) + " " + span(m.us); }).join(" · ") + "<br>" : "") + "<span class='alert-tap'>Tik voor het uuroverzicht van deze dag ›</span></p></div>";
     } else if (all.length) {
-      var na = noAlertHtml(ans, days, ALERT);
+      all.sort(function (a, b) { return b.c.s - a.c.s; });
+      var b0 = all[0];
       renderZeker();   // percentage en uitleg alleen bij een SUP ALERT (wens gebruiker 23 dec)
       el.className = "alert none";
-      el.setAttribute("data-day", na.day); el.setAttribute("data-u", na.u);
-      el.innerHTML = na.html;
-      $("need").innerHTML = na.need; $("need").hidden = false;
+      el.setAttribute("data-day", b0.day); el.setAttribute("data-u", b0.u);
+      el.innerHTML = "<div class='alert-tag'>Geen SUP alert</div><p class='alert-when'>Geen goed uur overdag in de komende dagen<small>Dichtstbij: " + dayShort(b0.day) + " " + pad(local(b0.u).h) + ", score " + b0.c.s + "</small></p>" + tiles(b0.day, [b0.u]);
     } else { renderZeker(); el.className = "alert none"; el.removeAttribute("data-day"); el.innerHTML = "<div class='alert-tag'>Geen SUP alert</div><p class='alert-when'>Geen voorspelling voor de komende uren.</p>"; }
   }
 
@@ -1003,7 +933,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
       var an = ans[day] = analyse(day, L);
       var fut = an.us.filter(function (u) { return !isPast(u); });
       var maj = fut.filter(function (u) { return an.avail[u] >= 2 && an.good[u] >= 2; }), all3 = fut.filter(function (u) { return an.avail[u] >= 2 && an.good[u] === an.avail[u]; });
-      if (S.first && S.open[day] === undefined && an.us.some(function (u) { return alertU(an, u, L); })) S.open[day] = true;
+      if (S.first && S.open[day] === undefined) S.open[day] = true;
       var ranges = MODELS.map(function (m) { var r = range(an, m); return r ? mname(m) + " " + r : null; }).filter(Boolean).join(" · ");
       // Beste Klodde-score van de dag (komende uren, overdag) en het uur waar de tabel naartoe springt.
       var cand = fut.filter(function (u) { return !darkU(u) && an.cells["Klodde|" + u]; }), bs = -1, bu = null;
@@ -1026,7 +956,6 @@ details.more .scroll { padding: 0 8px 8px 0; }
     $("days").innerHTML = dh;
     [].forEach.call($("days").querySelectorAll("details[open]"), scrollToTarget);
     renderBest(ans, days);
-    renderStrip(ans, days, L);
     S.first = false;
   }
   function renderStatus() {
@@ -1304,15 +1233,13 @@ details.more .scroll { padding: 0 8px 8px 0; }
   $("refresh").addEventListener("click", load);
   setInterval(function () { if (document.visibilityState === "visible") load(); }, 10 * 60e3);
   // Tik op de banner: naar de tabel van die dag, open, op het uur van de alert.
-  function goAlert() { goHour($("alert")); }
-  function goHour(a) {
-    var day = a.getAttribute("data-day"), u = a.getAttribute("data-u"); if (!day) return;
+  function goAlert() {
+    var a = $("alert"), day = a.getAttribute("data-day"), u = a.getAttribute("data-u"); if (!day) return;
     var det = $("days").querySelector("details[data-day='" + day + "']"); if (!det) return;
     det.open = true; S.open[day] = true; if (u) det.setAttribute("data-target", u);
     setTimeout(function () { var r = det.querySelector(".hr[data-u='" + u + "']"); if (r) { r.scrollIntoView({ behavior: "smooth", block: "center" }); r.classList.add("flash"); setTimeout(function () { r.classList.remove("flash"); }, 1800); } }, 60);
   }
   $("alert").addEventListener("click", goAlert);
-  $("strip").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) goHour(b); });
   $("alert").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goAlert(); } });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && (!D || Date.now() - D.fetched > 5 * 60e3)) load(); });
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
