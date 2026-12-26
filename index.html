@@ -138,18 +138,17 @@ header.top .sub { font-size: 12px; color: rgba(255, 255, 255, 0.88); text-shadow
 .alert.none .alert-tag { color: #E3EDF1; font-size: clamp(26px, 7vw, 36px); }
 .alert.none { background: linear-gradient(rgba(60, 74, 84, 0.45), rgba(60, 74, 84, 0.45)), radial-gradient(90% 55% at 0% 0%, rgba(8, 30, 44, 0.55) 0%, rgba(8, 30, 44, 0) 70%),
     linear-gradient(0deg, rgba(8, 30, 44, 0.88) 0%, rgba(8, 30, 44, 0.45) 24%, rgba(8, 30, 44, 0) 42%), url("alert2.jpg") 70% 22% / auto 112% no-repeat, #33505F; }
-.alert.none { min-height: 0; }
-.alert.none .alert-when { max-width: 72%; }
-.alert-need { margin: 12px 0 0; font-size: 14px; line-height: 1.4; max-width: 34em; }
-.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
+.alert.none .alert-when { max-width: 74%; }
+.alert-sum { margin: auto 0 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.alert-need { margin: 0; font-size: 14px; line-height: 1.4; }
+.alert-need[hidden] { display: none; }
+.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--glass); -webkit-backdrop-filter: blur(4px) saturate(1.1); backdrop-filter: blur(4px) saturate(1.1); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 16px; padding: 4px; }
 .strip[hidden] { display: none; }
-.strip button { font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 7px 2px 8px; min-width: 0; min-height: 44px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
-.strip button:focus-visible { outline: 3px solid #0E6A8E; outline-offset: 2px; }
-.strip .sd { font-size: 12px; } .strip .sd b { font-size: 15px; }
-.strip .sb { align-self: stretch; height: 7px; margin: 2px 7px 3px; border-radius: 4px; }
-.strip .sv { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
-.strip .sr { font-size: 11.5px; line-height: 1.15; text-align: center; min-height: 2.3em; display: flex; align-items: center; }
-.strip .ok .sr { font-weight: 700; }
+.strip button { font: inherit; color: var(--fg); background: none; border: 0; border-radius: 12px; padding: 8px 2px; min-width: 0; min-height: 44px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.strip button:focus-visible { outline: 3px solid #0E6A8E; outline-offset: -2px; }
+.strip .sd { font-size: 13px; }
+.strip .sb { width: 26px; height: 6px; border-radius: 3px; }
+.strip .sv { font-size: 14px; font-weight: 600; white-space: nowrap; }
 .alert-when { margin: 10px 0 0; font-size: 19px; font-weight: 700; line-height: 1.25; max-width: 60%; }
 .alert-when small { display: block; font-size: 15px; font-weight: 400; opacity: 0.85; margin-top: 2px; }
 .alert-stats { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 14px; max-width: 175px; }
@@ -391,6 +390,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
 
   <section class="card" aria-labelledby="h-days">
     <div class="days-head"><h2 id="h-days">Per dag</h2><div class="sc-legend" id="sc-legend"></div></div>
+    <p class="alert-need" id="need" hidden></p>
     <div id="days" style="display:flex;flex-direction:column;gap:10px"></div>
   </section>
 
@@ -861,8 +861,8 @@ details.more .scroll { padding: 0 8px 8px 0; }
       var b = dayBest(ans[day], L); if (!b) return;
       var x = b.best, l = local(x.u), txt = x.ok ? "goed vanaf " + pad(local(b.ok[0].u).h) : whyShort(x.why);
       h += "<button type='button' class='" + (x.ok ? "ok" : "") + "' data-day='" + day + "' data-u='" + x.u + "' aria-label='" + esc(dayLong(day) + ": " + txt + ", om " + pad(l.h) + " golf " + nf(x.c.v) + " m en wind " + compass(x.c.w.deg) + " " + Math.round(x.c.w.kn) + " kn") + "'>" +
-        "<span class='sd'>" + DAYN[l.wd] + " <b>" + l.dm + "</b></span><span class='sb' style='background:" + scCol(x.c.s) + "'></span>" +
-        "<span class='sv'>" + nf(x.c.v) + " m</span><span class='sv'>" + Math.round(x.c.w.kn) + " kn</span><span class='sr'>" + txt + "</span></button>";
+        "<span class='sd'>" + DAYN[l.wd] + " " + l.dm + "</span><span class='sb' style='background:" + scCol(x.c.s) + "'></span>" +
+        "<span class='sv'>" + nf(x.c.v) + " m</span></button>";
     });
     el.innerHTML = h; el.hidden = !h;
   }
@@ -875,8 +875,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
     var enough = hrs.every(function (h) { return h.c.v >= L.wave; });
     var windy = enough && ds.every(function (d) { return d.best.why.indexOf("wind") >= 0; });
     var head = windy ? "Genoeg golf, maar te veel wind" : ks.length > 1 ? "Geen dag waarop alles klopt" : ks[0].charAt(0).toUpperCase() + ks[0].slice(1);
-    var last = dayLong(ds[ds.length - 1].day).replace(/^./, function (c) { return c.toLowerCase(); });
-    var sub = ks.length > 1 && !windy ? ks.map(function (k) { return cnt[k] + (cnt[k] === 1 ? " dag " : " dagen ") + k; }).join(", ") : "tot en met " + last;
+    var sub = ks.length > 1 && !windy ? ks.map(function (k) { return cnt[k] + (cnt[k] === 1 ? " dag " : " dagen ") + k; }).join(", ") : "tot en met " + dayShort(ds[ds.length - 1].day);
     var need = x.why.map(function (w) {
       if (w === "wave") return "de golf " + Math.max(1, Math.round((L.wave - x.c.v) * 100)) + " cm hoger worden";
       if (w === "wind") return x.lim > (L.off + L.oth) / 2 ? "de wind zakken tot ongeveer " + Math.round(x.lim) + " kn" : "de wind zakken tot ongeveer " + Math.round(x.lim) + " kn, of aflandig worden (dan mag het tot " + L.off + " kn)";
@@ -884,9 +883,8 @@ details.more .scroll { padding: 0 8px 8px 0; }
       return "de score nog " + (7 - x.c.s) + (7 - x.c.s === 1 ? " punt" : " punten") + " omhoog";
     });
     return { day: near.day, u: x.u, html: "<div class='alert-tag'>Geen SUP alert</div><p class='alert-when'>" + head + "<small>" + sub + "</small></p>" +
-      "<div class='alert-stats'><div><b>Golf overdag</b><span>" + rg(function (h) { return h.c.v; }, 1) + " m</span><em>je grens: vanaf " + nf(L.wave) + " m</em></div>" +
-      "<div><b>Wind overdag</b><span>" + rg(function (h) { return h.c.w.kn; }, 0) + " kn</span><em>je grens: " + L.oth + " kn,<br>aflandig " + L.off + " kn</em></div></div>" +
-      "<p class='alert-need'><b>Komt het dichtst in de buurt:</b> " + dayShort(near.day) + " om " + pad(local(x.u).h) + ", " + nf(x.c.v) + " m met " + compass(x.c.w.deg) + " " + Math.round(x.c.w.kn) + " kn. Dan moet " + need.join(" en ") + ".</p>" };
+      "<p class='alert-sum'>Golf " + rg(function (h) { return h.c.v; }, 1) + " m · wind " + rg(function (h) { return h.c.w.kn; }, 0) + " kn</p>",
+      need: "<b>Komt het dichtst in de buurt:</b> " + dayShort(near.day) + " om " + pad(local(x.u).h) + ", " + nf(x.c.v) + " m met " + compass(x.c.w.deg) + " " + Math.round(x.c.w.kn) + " kn. Dan moet " + need.join(" en ") + "." };
   }
   function renderBest(ans, days) {
     var runs = [], all = [], ALERT = limits();
@@ -900,7 +898,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
         if (c.s >= 7 && c.v >= ALERT.wave) { if (cur && u === cur.us[cur.us.length - 1] + 1) { cur.us.push(u); cur.sum += c.s; cur.en += en; } else { cur = { day: day, us: [u], sum: c.s, en: en }; runs.push(cur); } } else cur = null;
       });
     });
-    var el = $("alert");
+    var el = $("alert"); $("need").hidden = true;
     function rg(a, d, unit, step, sep) { var f = function (x) { return d === 0 ? String(Math.round(x)) : nf(x, d); }, lo = f(Math.min.apply(null, a)), hi = f(Math.max.apply(null, a)); return lo + (hi !== lo ? (sep || "–") + hi : "") + unit; }
     function tiles(day, us) {
       var cs = us.map(function (u) { return ans[day].cells["Klodde|" + u]; }), v = cs.map(function (c) { return c.v; }), kn = cs.map(function (c) { return Math.round(c.w.kn); });
@@ -930,6 +928,7 @@ details.more .scroll { padding: 0 8px 8px 0; }
       el.className = "alert none";
       el.setAttribute("data-day", na.day); el.setAttribute("data-u", na.u);
       el.innerHTML = na.html;
+      $("need").innerHTML = na.need; $("need").hidden = false;
     } else { renderZeker(); el.className = "alert none"; el.removeAttribute("data-day"); el.innerHTML = "<div class='alert-tag'>Geen SUP alert</div><p class='alert-when'>Geen voorspelling voor de komende uren.</p>"; }
   }
 
