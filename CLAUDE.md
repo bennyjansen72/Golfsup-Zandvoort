@@ -113,7 +113,8 @@ In de code heet het model nog `Klodde` (oude naam); op het scherm staat "Claude"
 
 - Na elke wijziging het versienummer in `sw.js` ophogen.
 - Pas pushen naar GitHub als de gebruiker akkoord geeft: de site wordt dan meteen bijgewerkt.
-- Foto's als jpg (`bg.jpg`, `alert2.jpg`): de WebP-versies van 26 nov waren zichtbaar minder scherp (wens gebruiker 11 dec: betere kwaliteit terug); geen WebP of extra compressie meer. Lettertype Outfit zelf meegeleverd in `fonts/` (geen Google Fonts meer in de app).
+- Bannerfoto (26 dec): `alert3.jpg`, foto van de gebruiker, alleen de lege lucht is naar boven verlengd. `--foto-y` in `.alert` schuift de foto zodat de surfer tussen de tekst en de tegels blijft; de tegels staan daarom naast elkaar onderin. `alert2.jpg` is de vorige foto.
+- Foto's als jpg (`bg.jpg`, `alert3.jpg`): de WebP-versies van 26 nov waren zichtbaar minder scherp (wens gebruiker 11 dec: betere kwaliteit terug); geen WebP of extra compressie meer. Lettertype Outfit zelf meegeleverd in `fonts/` (geen Google Fonts meer in de app).
 - De automatische taak zet de metingen elk kwartier op de branch `data` (één commit, force-push); main blijft schoon. De app leest `raw.githubusercontent.com/bennyjansen72/Golfsup-Zandvoort/data/rws.json`, met `data/rws.json` in main als reserve.
 - Kwartierketen (21 dec): GitHub sloeg geplande runs urenlang over (21 dec geen run 08:54–11:50 en 11:50–17:30). Daarom wacht de laatste stap van rws.yml tot 15 min na de start van de run en start dan zelf de volgende (`workflow_dispatch` met GITHUB_TOKEN, `actions: write`), behalve als er al een run klaarstaat. Het cron-schema blijft als reserve om een gebroken keten weer op gang te brengen. Een run handmatig annuleren stopt de keten (`!cancelled()`); helemaal stoppen: workflow uitzetten in het tabblad Actions.
 - Haal voor het pushen toch even de laatste versie op (`git pull --rebase`).
@@ -142,3 +143,4 @@ In de code heet het model nog `Klodde` (oude naam); op het scherm staat "Claude"
 - 26 dec 2026: nieuwe bovenkant (uitleg zonder alert, strook met zes dagen) en zachtere windgrens, sw v76.
 - 26 dec 2026: beginscherm rustiger gemaakt, surfer weer vrij in beeld, sw v77.
 - 26 dec 2026: layout terug naar die van 23 dec; alleen de zachtere windgrens blijft, sw v78.
+- 26 dec 2026: zonniger beginscherm met nieuwe foto van de gebruiker, blauwe lucht achter de kop, tegels in de banner onder de surfer, sw v79.
