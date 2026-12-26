@@ -45,8 +45,9 @@ Laten zien wanneer de golven bij Zandvoort goed zijn om te golfsuppen, met een S
 
 ## Bovenkant van de app (26 dec, sw v76)
 
-- Zonder alert zegt de banner wat er tegenhoudt ("Genoeg golf, maar te veel wind"), het bereik overdag naast de grenzen, en het uur dat het dichtst in de buurt komt met wat er moet veranderen (`blockers`, `dayBest`, `noAlertHtml`).
-- Direct onder de banner een strook met zes dagen (`renderStrip`, `#strip`): gunstigste uur per dag, tik opent die dag op dat uur. `daysAhead` geeft nu 6 dagen (was 5); na zonsondergang vallen er 5 over.
+- Wens gebruiker (26 dec): beginscherm rustig, de surfer moet vrij in beeld staan. Zet dus geen tegels of lange tekst over de foto als er geen alert is, en houd de strook smal.
+- Zonder alert zegt de banner alleen wat er tegenhoudt ("Genoeg golf, maar te veel wind"), tot wanneer, en onderaan het bereik overdag. Het uur dat het dichtst in de buurt komt en wat er moet veranderen staat bovenaan "Per dag" (`#need`; `blockers`, `dayBest`, `noAlertHtml`).
+- Direct onder de banner een smalle doorzichtige strook met zes dagen (`renderStrip`, `#strip`): dag, scorekleur en golfhoogte op het gunstigste uur; tik opent die dag op dat uur. `daysAhead` geeft nu 6 dagen (was 5); na zonsondergang vallen er 5 over.
 - "Per dag" staat direct onder "Nu gemeten". Een dag staat alleen vanzelf open als er een alert is.
 
 ## Getij
@@ -142,3 +143,4 @@ In de code heet het model nog `Klodde` (oude naam); op het scherm staat "Claude"
 - 23 dec 2026: zekerheid met uitleg (kans op golven boven de alertgrens, waarom, wat kan verstoren), sw v73.
 - 4 dec 2026: Claude voorspelde verder vooruit structureel te laag (12–72 uur: 35–56 cm). Oorzaak: kalibratie op totale golven maar toegepast op het deel richting strand, sterk afgezwakt, en afrekening tegen de volle boeiwaarde. Kalibratie en afrekening nu op het deel richting strand, correctie per termijn ruimer, aflandige uren apart bijgehouden (verif v3). Toets op 36 uur: afwijking -21 → -8 cm. sw v57. Nog open: getijregel (22 nov brak de bank alleen bij laagwater, terwijl de app daar -1 geeft), makkelijker notities doorgeven, regel tweede bank onder Claude in de tabel (projectinstructie; wacht op hoogte/tij waarbij de buitenbank breekt).
 - 26 dec 2026: nieuwe bovenkant (uitleg zonder alert, strook met zes dagen) en zachtere windgrens, sw v76.
+- 26 dec 2026: beginscherm rustiger gemaakt, surfer weer vrij in beeld, sw v77.
